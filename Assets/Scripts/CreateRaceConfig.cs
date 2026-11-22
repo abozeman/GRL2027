@@ -16,6 +16,7 @@ namespace Assets.GRL.Scripts.Models
 
 
         // The dynamically assigned timing durations
+        public int ScheduledSecs;
         public int PreRaceSecs;
         public int AcceptContestantsSecs;
         public int CountdownSecs;

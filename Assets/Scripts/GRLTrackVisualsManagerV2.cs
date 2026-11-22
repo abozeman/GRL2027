@@ -5,21 +5,18 @@ using UnityEngine;
 
 namespace Assets.CryptoKartz.Scripts
 {
-    // Removed INetworkRunnerCallbacks since they are unused and add clutter
+    // Removed INetworkRunnerCallbacks since they are unused and add clutter[cite: 2]
     public class GRLTrackVisualsManagerV2 : NetworkBehaviour, ITrackDefinitionManager
     {
         public GameObject TrackExterior;
         public GameObject TrackInterior;
         public GameObject TrackStartline;
         public GameObject TrackSurface;
-        public GameObject RaceLights;
 
         private GameObject m_TrackSurface;
         private GameObject m_TrackExterior;
         private GameObject m_TrackInterior;
         private GameObject m_TrackStartline;
-        private GameObject m_RaceLights;
-        private GameObject m_raceAnimationController;
 
         public bool trackIsRendered = false;
         private LineRenderer m_exteriorLineRenderer;
@@ -28,6 +25,10 @@ namespace Assets.CryptoKartz.Scripts
 
         public TrackDefinition m_trackDefinition { get; set; }
         private TrackDefinitionManager _trackDefinitionManager;
+
+        [Header("Playables Track Draw")]
+        [SerializeField] private TrackDrawPlayableController trackDrawController;
+        [SerializeField] private double trackDrawDurationSeconds = 3.0;
 
         public override void Spawned()
         {
@@ -39,18 +40,12 @@ namespace Assets.CryptoKartz.Scripts
                 trackIsRendered = false;
 
                 // Instantiate containers immediately
-                m_TrackSurface = Instantiate(TrackSurface, transform, false);
-                m_TrackExterior = Instantiate(TrackExterior, m_TrackSurface.transform, false);
-                m_TrackInterior = Instantiate(TrackInterior, m_TrackSurface.transform, false);
-                m_TrackStartline = Instantiate(TrackStartline, m_TrackSurface.transform, false);
-                m_RaceLights = Instantiate(RaceLights, transform.parent, false);
-                m_RaceLights.transform.localPosition = new Vector3(0f, 0f, 0f);
-                m_RaceLights.transform.localScale = new Vector3(0.01f, 0.01f, 0.01f);
+                m_TrackSurface = Instantiate(TrackSurface, transform);
+                m_TrackExterior = Instantiate(TrackExterior, m_TrackSurface.transform);
+                m_TrackInterior = Instantiate(TrackInterior, m_TrackSurface.transform);
+                m_TrackStartline = Instantiate(TrackStartline, m_TrackSurface.transform);
 
-                m_raceAnimationController = GameObject.Find("RaceAnimationController");
-               // m_raceAnimationController.GetComponent<RaceAnimationController>().AddRaceLightsAnimator(m_RaceLights.GetComponent<Animator>());
-
-                // LATE-JOINER CATCH: Use our new highly reliable NetworkBool!
+                // LATE-JOINER CATCH: Use our new highly reliable NetworkBool![cite: 2]
                 if (_trackDefinitionManager.IsTrackLoaded)
                 {
                     m_trackDefinition = _trackDefinitionManager.GetTrackDefinition();
@@ -62,7 +57,7 @@ namespace Assets.CryptoKartz.Scripts
             }
         }
 
-        // ACTIVE CLIENT CATCH: Called by TrackDefinitionManager when IsTrackLoaded flips to true mid-session
+        // ACTIVE CLIENT CATCH: Called by TrackDefinitionManager when IsTrackLoaded flips to true mid-session[cite: 2]
         void ITrackDefinitionManager.OnTrackDefinitionReady(int trackLevelId)
         {
             if (trackIsRendered) return;
@@ -76,7 +71,7 @@ namespace Assets.CryptoKartz.Scripts
 
         private IEnumerator RenderTrackCoroutine(TrackDefinition trackDefinition, Vector3 scale)
         {
-            // Wait until instantiated objects and LineRenderers are valid
+            // Wait until instantiated objects and LineRenderers are valid[cite: 2]
             yield return new WaitUntil(() => m_TrackExterior != null && m_TrackExterior.GetComponent<LineRenderer>() != null
                                           && m_TrackInterior != null && m_TrackInterior.GetComponent<LineRenderer>() != null
                                           && m_TrackStartline != null && m_TrackStartline.GetComponent<LineRenderer>() != null);
@@ -136,10 +131,31 @@ namespace Assets.CryptoKartz.Scripts
                 }
             }
 
-            
-
             trackIsRendered = true;
             Debug.Log("[GRLTrackVisualsManagerV2] Track successfully rendered on Client.");
+
+            TriggerTrackDrawPlayable(); 
+        }
+
+        private void TriggerTrackDrawPlayable()
+        {
+            if (trackDrawController == null) return; 
+
+            trackDrawController.SetTrackRenderers(
+                m_TrackExterior,
+                m_TrackInterior,
+                m_TrackStartline
+            ); 
+
+            // Replace with your synced state/draw start time & network/game clock
+            double drawStartTime = Time.timeAsDouble; 
+            double currentTime = Time.timeAsDouble; 
+
+            trackDrawController.PlayOrSeekTrackDraw(
+                drawStartTime: drawStartTime,
+                currentClockTime: currentTime,
+                durationOverride: trackDrawDurationSeconds
+            );
         }
     }
 }

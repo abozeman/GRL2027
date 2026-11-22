@@ -13,6 +13,8 @@ GameObject:
   - component: {fileID: 1713498056521086458}
   - component: {fileID: 5243160247351971051}
   - component: {fileID: 2168714008141207826}
+  - component: {fileID: 1895643468334414196}
+  - component: {fileID: 8434947579280056378}
   m_Layer: 0
   m_Name: RaceTrackShell
   m_TagString: Untagged
@@ -110,3 +112,37 @@ MonoBehaviour:
   TrackStartline: {fileID: 3921426343606308411, guid: faf3a77048a717847951f80dd688a6a3, type: 3}
   TrackSurface: {fileID: 2862788345809905930, guid: 93cc4cd6cfb69584f905c2ea45fd6097, type: 3}
   trackIsRendered: 0
+  trackDrawController: {fileID: 8434947579280056378}
+  trackDrawDurationSeconds: 3
+--- !u!320 &1895643468334414196
+PlayableDirector:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6860906129467054461}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_PlayableAsset: {fileID: 11400000, guid: be15e50d2f0310849ac2bc33de36d14b, type: 2}
+  m_InitialState: 1
+  m_WrapMode: 2
+  m_DirectorUpdateMode: 1
+  m_InitialTime: 0
+  m_SceneBindings: []
+  m_ExposedReferences:
+    m_References: []
+--- !u!114 &8434947579280056378
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6860906129467054461}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 79022acca61e58f45a587f8a9ca31888, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Assets.CryptoKartz.Scripts.TrackDrawPlayableController
+  drawAmountProperty: _Draw_Amount
+  defaultDrawDuration: 3
+  useMaterialInstance: 1

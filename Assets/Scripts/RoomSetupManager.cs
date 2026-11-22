@@ -158,7 +158,13 @@ public class RoomSetupManager : MonoBehaviour
     {
         Debug.Log("[Desktop Mode] UI populated. Waiting 5 seconds before auto-clicking...");
 
-        // Pause execution for 30 seconds
+        //Before the wait is over remove the TrackPlacementManager's select prefabs.
+        if (trackPlacementManager != null)
+        {
+            trackPlacementManager.HidePreviewsForGameTransition();
+        }
+
+        // Pause execution for 5 seconds
         yield return new WaitForSeconds(5f);
 
         // Grab the first button that was dynamically generated in the UI container
@@ -166,12 +172,12 @@ public class RoomSetupManager : MonoBehaviour
 
         if (availableButtons != null && availableButtons.Length > 0)
         {
-            for(int i = 0; i < availableButtons.Length; i++)
+            for (int i = 0; i < availableButtons.Length; i++)
             {
                 Race raceInfo = availableButtons[i].GetComponent<GRLRaceButtonClickHandller>()._raceInfo;
-                if(raceInfo != null)
+                if (raceInfo != null)
                 {
-                    if(raceInfo.status != "FINISHED")
+                    if (raceInfo.status != "FINISHED")
                     {
                         availableButtons[i].HandleClick(); // Assign the first non-finished button as the target
                         Debug.Log($"[Desktop Mode] Button {i} - Lobby: {raceInfo.lobby_name}, Room: {raceInfo.room_name}, Status: {raceInfo.status}");
@@ -244,5 +250,5 @@ public class RoomSetupManager : MonoBehaviour
         StartCoroutine(WaitAndClickRoutine());
     }
 
-    
+
 }

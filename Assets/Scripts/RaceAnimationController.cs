@@ -10,6 +10,7 @@ public class RaceAnimationController : NetworkBehaviour
     [System.Serializable]
     public struct RaceStateBools : INetworkStruct
     {
+        public NetworkBool IsScheduled;
         public NetworkBool IsPreRace;
         public NetworkBool IsAcceptingContestants;
         public NetworkBool IsCountdown;
@@ -93,6 +94,7 @@ public class RaceAnimationController : NetworkBehaviour
             if (string.IsNullOrEmpty(newState)) return;
 
             var states = AnimationStates;
+            states.IsScheduled = false;
             states.IsPreRace = false;
             states.IsAcceptingContestants = false;
             states.IsCountdown = false;
@@ -102,6 +104,7 @@ public class RaceAnimationController : NetworkBehaviour
 
             switch (newState)
             {
+                case "SCHEDULED": states.IsScheduled = true; break;
                 case "PRE_RACE": states.IsPreRace = true; break;
                 case "ACCEPT_CONTESTANTS": states.IsAcceptingContestants = true; break;
                 case "COUNTDOWN": states.IsCountdown = true; break;

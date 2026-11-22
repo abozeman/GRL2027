@@ -34,6 +34,7 @@ namespace Assets.GRL.Scripts.Managers
             public string race_type;
             public int target_laps;
             public int pre_race_secs;
+            public int scheduled_secs;
             public int accept_contestants_secs;
             public int countdown_secs;
 
@@ -73,15 +74,15 @@ namespace Assets.GRL.Scripts.Managers
             try
             {
                 string msg = System.Text.Encoding.UTF8.GetString(message);
-                //Debug.Log($"[ServerManager] Master Agent Command Received on Topic: {topic} | Msg: {msg}");
+                Debug.Log($"[ServerManager] Master Agent Command Received on Topic: {topic} | Msg: {msg}");
 
-                if (topic.Contains($"server/manager/{_serverType}/create_race"))
+                if (topic.StartsWith($"server/manager/{_serverType}/create_race"))
                 {
                     var result = await CreateNewRaceRoom(msg);
                     Debug.Log("StartServer Result: " + result);
 
                 }
-                else if (topic.Contains($"server/manager/{_serverType}/close_race"))
+                else if (topic.StartsWith($"server/manager/{_serverType}/close_race"))
                 {
                     CloseRaceRoom(msg);
                 }
@@ -235,6 +236,7 @@ namespace Assets.GRL.Scripts.Managers
                 track_id = _config.TrackId,
                 race_type = _config.RaceType,
                 target_laps = _config.LapTarget,
+                scheduled_secs = _config.ScheduledSecs,
                 pre_race_secs = _config.PreRaceSecs,
                 accept_contestants_secs = _config.AcceptContestantsSecs,
                 countdown_secs = _config.CountdownSecs

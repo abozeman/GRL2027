@@ -202,13 +202,12 @@ public class LobbyTrackPlacementManager : MonoBehaviour
         }
 
         OnPlacementSpotSelected?.Invoke();
-        //HidePreviewsForGameTransition();
     }
 
     public void HidePreviewsForGameTransition()
     {
         foreach (var preview in _spawnedPreviews)
-            if (preview != null) preview.SetActive(false);
+            if (preview != null) Destroy(preview);
     }
 
     private void ClearPreviews()

@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: mat_tape
-  m_Shader: {fileID: 4800000, guid: 650dd9526735d5b46b79224bc6e94025, type: 3}
+  m_Shader: {fileID: 4800000, guid: 94162768f54422f45bf8d6fa4c1c72ad, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -16,9 +16,8 @@ Material:
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 1
-  m_CustomRenderQueue: 2011
-  stringTagMap:
-    RenderType: Opaque
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
   disabledShaderPasses:
   - MOTIONVECTORS
   m_LockedProperties: 
@@ -90,6 +89,7 @@ Material:
     - _AddPrecomputedVelocity: 0
     - _AlphaClip: 0
     - _AlphaToMask: 0
+    - _AxisMode: 1
     - _Blend: 0
     - _BlendModePreserveSpecular: 1
     - _BlendOp: 0
@@ -101,20 +101,30 @@ Material:
     - _Cutoff: 0.287
     - _DetailAlbedoMapScale: 1
     - _DetailNormalMapScale: 1
+    - _DissolveAmount: 0
     - _DstBlend: 0
     - _DstBlendAlpha: 0
+    - _EdgeIntensity: 4
+    - _EdgeWidth: 0.025
     - _EnvironmentReflections: 0
     - _GlossMapScale: 1
     - _Glossiness: 0.5
     - _GlossyReflections: 1
+    - _InvertDirection: 0
     - _MainTexMMBias: 0
     - _Metallic: 0
     - _Mode: 0
+    - _NoiseScale: 10
+    - _NoiseStrength: 0.012
     - _OcclusionStrength: 1
     - _Parallax: 0.02
     - _QueueOffset: 11
     - _ReceiveShadows: 0
     - _SampleGI: 0
+    - _SliceDensity: 10
+    - _SliceGap: 0.08
+    - _SliceOffset: 0
+    - _SliceOffsetStrength: 0.22
     - _Smoothness: 0.45
     - _SmoothnessTextureChannel: 0
     - _SpecularHighlights: 1
@@ -123,11 +133,14 @@ Material:
     - _Surface: 0
     - _UVSec: 0
     - _WorkflowMode: 1
+    - _WorldHeightMax: 1
+    - _WorldHeightMin: -1
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
     m_Colors:
     - _BaseColor: {r: 0.9577252, g: 0.95949036, b: 0.9622642, a: 0}
     - _Color: {r: 0.9577252, g: 0.95949036, b: 0.9622641, a: 0}
+    - _EdgeColor: {r: 0, g: 4, b: 1, a: 1}
     - _EmissionColor: {r: 0.6226415, g: 0.654902, b: 0.6392157, a: 1}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
   m_BuildTextureStacks: []

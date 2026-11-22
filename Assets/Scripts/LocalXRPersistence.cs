@@ -51,6 +51,7 @@ public class LocalXRPersistence : MonoBehaviour
         {
             Transform roomTransform = MRUK.Instance.GetCurrentRoom().transform;
             roomTransform.SetParent(this.transform, true);
+
         }
     }
 
