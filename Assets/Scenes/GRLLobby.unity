@@ -430,6 +430,7 @@ GameObject:
   - component: {fileID: 889659516}
   - component: {fileID: 889659518}
   - component: {fileID: 889659519}
+  - component: {fileID: 889659520}
   m_Layer: 0
   m_Name: RoomManager
   m_TagString: Untagged
@@ -451,7 +452,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: '::'
   raceUIButtonContainer: {fileID: 2134480856}
   raceButtonPrefab: {fileID: 688320000250573698, guid: 9fb3652628afd924aa3cd12cb9d5269e, type: 3}
-  WarehouseJSON: {fileID: 4900000, guid: 5c5e77c0c4870e64eb274065a967b919, type: 3}
+  WarehouseJSON: {fileID: 4900000, guid: d19138b18c3b570478887c89a55d1a1d, type: 3}
   trackPlacementManager: {fileID: 889659519}
 --- !u!4 &889659517
 Transform:
@@ -494,7 +495,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LobbyTrackPlacementManager
   trackPreviewPrefab: {fileID: 8204590873778396977, guid: b730de5ed0b7b304f9a6f39603c885ef, type: 3}
-  validLabels: 1
+  validLabels: 793
   surfaceClearanceDistance: 0.05
   candidateScales:
   - 1
@@ -506,6 +507,25 @@ MonoBehaviour:
   - 0.1
   currentSortMode: 2
   maxFieldOfViewAngle: 75
+  autoFrameSpotsInLobby: 1
+--- !u!114 &889659520
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 889659515}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: de5d8314d5e45ff428af36f149840f27, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LobbyCameraAndUIPositioner
+  cameraPosition: {x: 0.28, y: 4.4897842, z: -6.2000017}
+  cameraRotation: {x: 0.39690763, y: 0, z: 0, w: 0.91785854}
+  raceSelectionPanel: {fileID: 2134480857}
+  panelDistance: 2.5
+  panelLocalOffset: {x: 0, y: -0.35, z: 0}
+  faceCamera: 1
 --- !u!1 &937299632
 GameObject:
   m_ObjectHideFlags: 0
@@ -2343,6 +2363,11 @@ PrefabInstance:
 --- !u!1 &2134480856 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 2967463352954709099, guid: 0b9416605b471b6449f05a9a3642e557, type: 3}
+  m_PrefabInstance: {fileID: 2134480855}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &2134480857 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4263323858007030910, guid: 0b9416605b471b6449f05a9a3642e557, type: 3}
   m_PrefabInstance: {fileID: 2134480855}
   m_PrefabAsset: {fileID: 0}
 --- !u!1001 &4183597572610071

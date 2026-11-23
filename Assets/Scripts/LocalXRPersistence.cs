@@ -93,7 +93,17 @@ public class LocalXRPersistence : MonoBehaviour
     {
         if (MRUK.Instance != null && MRUK.Instance.GetCurrentRoom() != null)
         {
-            Debug.Log("[XR Persistence] Keeping MRUKRoom read-only while moving LocalXRPersistence.");
+            Transform roomTransform = MRUK.Instance.GetCurrentRoom().transform;
+
+            if (roomTransform.parent != this.transform)
+            {
+                roomTransform.SetParent(this.transform, true);
+                Debug.Log("[XR Persistence] Corralled MRUKRoom into LocalXRPersistence.");
+            }
+        }
+        else
+        {
+            Debug.LogWarning("[XR Persistence] No MRUKRoom found to corral.");
         }
     }
 

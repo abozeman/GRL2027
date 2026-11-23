@@ -153,11 +153,22 @@ public class LobbyTrackPlacementManager : MonoBehaviour
         // 2. SORT THE PER-ANCHOR WINNERS
         validCandidates = SortCandidates(validCandidates);
 
-        // 3. SPAWN PREVIEWS WITH EACH CANDIDATE'S CHOSEN SCALE
+        // 3. SPAWN PREVIEWS FLAT ON THE HORIZONTAL PLANE WITH EACH CANDIDATE'S CHOSEN SCALE
         for (int i = 0; i < validCandidates.Count; i++)
         {
             var candidate = validCandidates[i];
-            Quaternion spotRotation = Quaternion.LookRotation(candidate.Anchor.transform.forward, candidate.Normal);
+
+            Vector3 flatForward = Vector3.ProjectOnPlane(candidate.Anchor.transform.forward, Vector3.up);
+            if (flatForward.sqrMagnitude < 0.0001f)
+            {
+                flatForward = Vector3.ProjectOnPlane(candidate.Anchor.transform.up, Vector3.up);
+            }
+            if (flatForward.sqrMagnitude < 0.0001f)
+            {
+                flatForward = Vector3.forward;
+            }
+
+            Quaternion spotRotation = Quaternion.LookRotation(flatForward.normalized, Vector3.up);
 
             GameObject anchorTarget = new GameObject($"TrackAnchorSpot_{candidate.Anchor.Label}_{i}_{candidate.ChosenScale:0.##}x");
             anchorTarget.transform.position = candidate.SurfacePos;

@@ -100,6 +100,7 @@ public class RoomSetupManager : MonoBehaviour
     private void OnRoomReady(MRUKRoom room)
     {
         Debug.Log($"[MRUK] Room generated successfully! Found {room.Anchors.Count} anchors.");
+        GetComponent<LobbyCameraAndUIPositioner>()?.ApplyPostRoomLoadLayout();
     }
 
     public void GetRaces()
