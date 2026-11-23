@@ -1,4 +1,4 @@
-using Assets.GRL.Scripts.Managers;
+using Assets.Scripts.Managers;
 using Assets.Scripts.Models;
 using System.Collections;
 using System.Threading.Tasks;

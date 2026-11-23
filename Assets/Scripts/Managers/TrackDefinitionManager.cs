@@ -1,6 +1,6 @@
-using Assets.GRL.Scripts.Models;
+using Assets.Scripts.Models;
+using Assets.Scripts.RestClient.Scripts;
 using Fusion;
-using RestClient.Scripts.Clients;
 using System.Collections.Generic;
 using UnityEngine;
 

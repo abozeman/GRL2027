@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Playables;
 
-namespace Assets.CryptoKartz.Scripts
+namespace Assets.Scripts.Playables
 {
     /// <summary>
     /// PlayableBehaviour that scrubs a float shader property (such as _Draw_Amount)

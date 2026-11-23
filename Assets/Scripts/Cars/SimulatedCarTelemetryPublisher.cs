@@ -4,7 +4,7 @@ using System;
 using System.Text;
 using M2MqttUnity;
 
-namespace Assets.GRL.Scripts
+namespace Assets.Scripts.Cars
 {
     public class SimulatedCarTelemetryPublisher : NetworkBehaviour
     {

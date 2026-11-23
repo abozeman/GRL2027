@@ -1,7 +1,7 @@
-using Assets.GRL.Scripts.Models;
+using Assets.Scripts.Models;
+using Assets.Scripts.RestClient.Scripts;
 using Fusion;
 using Meta.XR.MRUtilityKit;
-using RestClient.Scripts.Clients;
 using System;
 using System.Collections.Generic;
 using System.Linq;

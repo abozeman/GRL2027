@@ -496,7 +496,14 @@ MonoBehaviour:
   trackPreviewPrefab: {fileID: 8204590873778396977, guid: b730de5ed0b7b304f9a6f39603c885ef, type: 3}
   validLabels: 1
   surfaceClearanceDistance: 0.05
-  previewScale: 0.25
+  candidateScales:
+  - 1
+  - 0.75
+  - 0.5
+  - 0.35
+  - 0.25
+  - 0.15
+  - 0.1
   currentSortMode: 2
   maxFieldOfViewAngle: 75
 --- !u!1 &937299632
@@ -568,6 +575,7 @@ Transform:
   - {fileID: 637605642693034251}
   - {fileID: 2034881683}
   - {fileID: 1180993897}
+  - {fileID: 2047804209}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1061453900
@@ -584,6 +592,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::LocalXRPersistence
   selectedTrackAnchor: {fileID: 0}
   trackGameObjectName: RaceTrackShell1
+  previewContainer: {fileID: 2047804209}
 --- !u!114 &1061453901
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1655,31 +1664,40 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9e9ca3de74871c4469089c79437c4efe, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Racing.Playables.DynamicRaceGraphManager
-  targetAnimator: {fileID: 0}
-  targetAudioSource: {fileID: 2034881684}
-  dynamicEventSpawnRoot: {fileID: 0}
-  trackShaderRenderer: {fileID: 0}
-  drawAmountProperty: _Draw_Amount
-  orphanAnimPort: 0
-  orphanAudioPort: 0
-  phaseConfigs:
-  - phase: 1
-    introAnimation: {fileID: 0}
-    loopingAmbientAnimation: {fileID: 0}
-    loopingAmbientAudio: {fileID: 8300000, guid: 14d8aaa590dc5b54c9c4913679a91cd0, type: 3}
-    snapIntroToEndWhenExpired: 0
-  - phase: 2
-    introAnimation: {fileID: 0}
-    loopingAmbientAnimation: {fileID: 0}
-    loopingAmbientAudio: {fileID: 8300000, guid: 14d8aaa590dc5b54c9c4913679a91cd0, type: 3}
-    snapIntroToEndWhenExpired: 0
-  - phase: 3
-    introAnimation: {fileID: 0}
-    loopingAmbientAnimation: {fileID: 0}
-    loopingAmbientAudio: {fileID: 8300000, guid: 14d8aaa590dc5b54c9c4913679a91cd0, type: 3}
-    snapIntroToEndWhenExpired: 0
-  eventConfigs: []
-  useUnityTimeAsDefaultClock: 1
+  raceMusicController: {fileID: 0}
+  lateJoinSnapThresholdSeconds: 0.25
+  stingerEventTypes: 01
+--- !u!1 &2047804208
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2047804209}
+  m_Layer: 0
+  m_Name: TrackPreviewContainer
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2047804209
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2047804208}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1061453899}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2134405061
 GameObject:
   m_ObjectHideFlags: 0

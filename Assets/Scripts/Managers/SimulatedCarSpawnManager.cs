@@ -1,8 +1,7 @@
-using Assets.GRL.Scripts;
 using Assets.GRL.Scripts.Managers;
 using Assets.GRL.Scripts.Player;
+using Assets.Scripts.Cars;
 using Assets.Scripts.Managers;
-using cryptokartz.Scripts.Car;
 using cryptokartz.Scripts.Player;
 using Fusion;
 using Unity.XR.CoreUtils;

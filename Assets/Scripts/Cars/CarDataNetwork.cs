@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using UnityEngine;
 using Fusion;
 
-namespace cryptokartz.Scripts.Car
+namespace Assets.Scripts.Cars
 {
     public class CarDataNetwork : NetworkBehaviour, INetworkStruct
     {

@@ -1,9 +1,10 @@
-using Assets.GRL.Scripts.Models;
+using Assets.Scripts.Models;
+using Assets.Scripts.Playables;
 using Fusion;
 using System.Collections;
 using UnityEngine;
 
-namespace Assets.CryptoKartz.Scripts
+namespace Assets.Scripts.Managers
 {
     // Removed INetworkRunnerCallbacks since they are unused and add clutter[cite: 2]
     public class GRLTrackVisualsManagerV2 : NetworkBehaviour, ITrackDefinitionManager

@@ -1,6 +1,4 @@
-using Assets.GRL.Scripts.managers;
-using Assets.GRL.Scripts.Models;
-using cryptokartz.Scripts.GameControllers;
+using Assets.Scripts.Models;
 using Fusion;
 using Fusion.Sockets;
 using M2MqttUnity;
@@ -17,7 +15,7 @@ using UnityEngine.SceneManagement;
 using uPLibrary.Networking.M2Mqtt.Messages;
 using Application = UnityEngine.Application;
 
-namespace Assets.GRL.Scripts.Managers
+namespace Assets.Scripts.Managers
 {
     
 

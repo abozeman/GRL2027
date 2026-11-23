@@ -5,10 +5,9 @@ using UnityEngine;
 using uPLibrary.Networking.M2Mqtt.Messages;
 using M2MqttUnity;
 using Fusion;
-using Assets.GRL.Scripts.Utils;
 using System.Runtime.ConstrainedExecution;
 
-namespace Assets.Scripts.Managers
+namespace Assets.Scripts.Cars
 {
     [SimulationBehaviour(Modes = SimulationModes.Server)]
     public class CarControlDataLivePublisher : SimulationBehaviour

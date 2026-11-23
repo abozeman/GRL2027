@@ -1,4 +1,4 @@
-using Assets.GRL.Scripts.Models;
+using Assets.Scripts.Models;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using RestClient.Core;
@@ -7,7 +7,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace RestClient.Scripts.Clients
+namespace Assets.Scripts.RestClient.Scripts
 {
     public class RestClientTrackAPI : Fusion.NetworkBehaviour
     {

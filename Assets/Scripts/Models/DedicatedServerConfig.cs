@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine.SceneManagement;
 
-namespace Assets.GRL.Scripts.Utils
+namespace Assets.Scripts.Models
 {
     public class DedicatedServerConfig
     {

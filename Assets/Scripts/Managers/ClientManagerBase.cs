@@ -1,4 +1,4 @@
-using Assets.GRL.Scripts.Utils;
+using Assets.Scripts.Models;
 using Fusion;
 using Fusion.Photon.Realtime;
 using Fusion.Sockets;
@@ -8,7 +8,7 @@ using System.Net;
 using System.Threading.Tasks;
 using UnityEngine;
 
-namespace Assets.GRL.Scripts.managers
+namespace Assets.Scripts.Managers
 {
 
     public abstract class ClientManagerBase : Fusion.SimulationBehaviour

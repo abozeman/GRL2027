@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Text;
 
-namespace Assets.GRL.Scripts.Models
+namespace Assets.Scripts.Models
 {
 
     using System;

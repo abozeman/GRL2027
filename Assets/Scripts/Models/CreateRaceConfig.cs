@@ -2,7 +2,7 @@ using Newtonsoft.Json;
 using System;
 using UnityEngine;
 
-namespace Assets.GRL.Scripts.Models
+namespace Assets.Scripts.Models
 {
     [Serializable]
     public class CreateRaceConfig

@@ -10,6 +10,10 @@ public class LocalXRPersistence : MonoBehaviour
     public Transform selectedTrackAnchor;
     public string trackGameObjectName = "RaceTrackShell1";
 
+    [Header("Preview Container (Outside MRUK Hierarchy)")]
+    [Tooltip("Optional child Transform under this root. Auto-created if left empty.")]
+    public Transform previewContainer;
+
     // Store initial local pose so we can reset if the player returns to the Lobby
     private Vector3 _initialRootPosition;
     private Quaternion _initialRootRotation;
@@ -28,6 +32,8 @@ public class LocalXRPersistence : MonoBehaviour
 
         transform.SetParent(null);
         DontDestroyOnLoad(gameObject);
+
+        GetOrCreatePreviewContainer();
     }
 
     private void OnEnable()
@@ -40,18 +46,54 @@ public class LocalXRPersistence : MonoBehaviour
         SceneManager.sceneLoaded -= OnSceneLoaded;
     }
 
+    public Transform GetOrCreatePreviewContainer()
+    {
+        if (previewContainer != null)
+        {
+            if (previewContainer.parent != transform)
+            {
+                previewContainer.SetParent(transform, true);
+            }
+            return previewContainer;
+        }
+
+        Transform existing = transform.Find("TrackPreviewContainer");
+        if (existing != null)
+        {
+            previewContainer = existing;
+            return previewContainer;
+        }
+
+        GameObject containerObj = new GameObject("TrackPreviewContainer");
+        containerObj.transform.SetParent(transform, false);
+        containerObj.transform.localPosition = Vector3.zero;
+        containerObj.transform.localRotation = Quaternion.identity;
+        containerObj.transform.localScale = Vector3.one;
+
+        previewContainer = containerObj.transform;
+        return previewContainer;
+    }
+
+    public void SetPreviewsVisible(bool isVisible)
+    {
+        Transform container = GetOrCreatePreviewContainer();
+        if (container != null && container.gameObject.activeSelf != isVisible)
+        {
+            container.gameObject.SetActive(isVisible);
+        }
+    }
+
     public void SetTargetTrackAnchor(Transform anchorTransform)
     {
         selectedTrackAnchor = anchorTransform;
     }
 
+    // Kept for compatibility if called, but avoids reparenting MRUKRoom while MRUKAnchor.Update runs
     public void CorralRoomBeforeTransition()
     {
         if (MRUK.Instance != null && MRUK.Instance.GetCurrentRoom() != null)
         {
-            Transform roomTransform = MRUK.Instance.GetCurrentRoom().transform;
-            roomTransform.SetParent(this.transform, true);
-
+            Debug.Log("[XR Persistence] Keeping MRUKRoom read-only while moving LocalXRPersistence.");
         }
     }
 
@@ -59,13 +101,15 @@ public class LocalXRPersistence : MonoBehaviour
     {
         if (scene.name == "GRLGame")
         {
-            // Pass the newly loaded scene into the alignment method
+            // Hide previews by default when entering active race play; show later if needed
+            SetPreviewsVisible(false);
             AlignRoomToTrack(scene);
         }
         else if (scene.name == "GRLLobby")
         {
             transform.position = _initialRootPosition;
             transform.rotation = _initialRootRotation;
+            SetPreviewsVisible(true);
 
             var placementManager = FindAnyObjectByType<LobbyTrackPlacementManager>();
             if (placementManager != null && MRUK.Instance != null)
@@ -75,7 +119,6 @@ public class LocalXRPersistence : MonoBehaviour
         }
     }
 
-    // Require the loaded scene as a parameter
     private void AlignRoomToTrack(Scene loadedScene)
     {
         if (selectedTrackAnchor == null)
@@ -84,7 +127,6 @@ public class LocalXRPersistence : MonoBehaviour
             return;
         }
 
-        // Pass the loaded scene into the search helper
         GameObject trackObject = FindInRunnerScene(loadedScene, trackGameObjectName);
 
         if (trackObject == null)
@@ -103,13 +145,14 @@ public class LocalXRPersistence : MonoBehaviour
 
         Debug.Log($"[Inverse Snap] Aligned physical anchor '{selectedTrackAnchor.name}' to '{trackGameObjectName}'.");
 
-        GetComponent<TrackCameraFramer>().trackTarget = networkedTrack;
-        GetComponent<TrackCameraFramer>().FrameTrackView();
-
-
+        var framer = GetComponent<TrackCameraFramer>();
+        if (framer != null)
+        {
+            framer.trackTarget = networkedTrack;
+            framer.FrameTrackView();
+        }
     }
 
-    // Require the loaded scene as a parameter and search IT instead of gameObject.scene
     private GameObject FindInRunnerScene(Scene loadedScene, string objectName)
     {
         foreach (var rootObj in loadedScene.GetRootGameObjects())
@@ -123,5 +166,3 @@ public class LocalXRPersistence : MonoBehaviour
         return null;
     }
 }
-
-

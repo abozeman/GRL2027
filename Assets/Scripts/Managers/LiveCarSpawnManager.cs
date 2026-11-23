@@ -1,17 +1,18 @@
 using Assets.GRL.Scripts.Managers;
-using cryptokartz.Scripts.Car;
+using Assets.GRL.Scripts.Player;
+using Assets.Scripts.Cars;
+using cryptokartz.Scripts.Player;
 using Fusion;
-using Unity.VisualScripting;
 using Unity.XR.CoreUtils;
 using UnityEngine;
+using UnityEngine.UIElements;
 using static Unity.Collections.Unicode;
 
-public class GhostCarSpawnManager : NetworkBehaviour
+public class LiveCarSpawnManager : NetworkBehaviour
 {
-
-    int _levelId;
-    int _colorId;
-    string _vid;
+    public int _levelId;
+    public int _colorId;
+    public string _vid;
     GameObject _trackPlatform;
     GameObject _masterTelemetrySubsciber;
 
@@ -21,13 +22,19 @@ public class GhostCarSpawnManager : NetworkBehaviour
 
         if (Object.Runner.IsServer)
         {
+            GetComponent<CarInputManagerLive>().enabled = true;
+            GetComponent<PlayerInputProvider>().enabled = false;
+
+            GetComponent<CarInputManagerLive>().IsSimulated = false;
+            GetComponent<CarControlDataLivePublisher>().enabled = false;
+
             _levelId = Object.GetComponent<CarDataNetwork>().LevelId;
             _colorId = Object.GetComponent<CarDataNetwork>().ColorId;
             _vid = Object.GetComponent<CarDataNetwork>().Vid;
 
             //Find the Track in this Session and attach the car to it
-            //string objFind = $"RaceTrackShell1";
-            //_trackPlatform = FindInRunnerScene(objFind);
+            //string track = $"RaceTrackShell1";
+            //_trackPlatform = FindInRunnerScene(track);
             //transform.SetParent(_trackPlatform.transform);
             transform.localScale = new Vector3(0.06f, 0.06f, 0.06f);
 
@@ -35,9 +42,13 @@ public class GhostCarSpawnManager : NetworkBehaviour
             string subscriber = $"MasterTelemetryProvider";
             _masterTelemetrySubsciber = FindInRunnerScene(subscriber);
             _masterTelemetrySubsciber.GetComponent<MasterTelemetrySubscriber>().AddCar(_vid, transform.gameObject);
-        } 
+        }
         else
         {
+            GetComponent<PlayerInputProvider>().enabled = true;
+            GetComponent<CarInputManagerLive>().enabled = false;
+            GetComponent<CarControlDataLivePublisher>().enabled = true;
+
             //Find the Track in this Session and attach the car to it
             string objFind = $"RaceTrackShell1";
             _trackPlatform = FindInRunnerScene(objFind);

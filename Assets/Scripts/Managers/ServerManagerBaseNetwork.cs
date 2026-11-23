@@ -4,10 +4,10 @@ using System.Threading.Tasks;
 using System.Collections.Generic;
 using Fusion.Sockets;
 using Fusion;
-using Assets.GRL.Scripts.Utils;
 using M2MqttUnity;
+using Assets.Scripts.Models;
 
-namespace Assets.GRL.Scripts.managers
+namespace Assets.Scripts.Managers
 {
 
     public abstract class ServerManagerBaseNetwork : SimulationBehaviour

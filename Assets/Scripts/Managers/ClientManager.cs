@@ -1,10 +1,9 @@
-using Assets.GRL.Scripts.managers;
 using Fusion;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace Assets.GRL.Scripts.Managers
+namespace Assets.Scripts.Managers
 {
     public class ClientManager : ClientManagerBase
     {

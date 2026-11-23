@@ -1,8 +1,8 @@
-﻿using Assets.Scripts.Managers;
+﻿using Assets.GRL.Scripts.Player;
 using Fusion;
 using UnityEngine;
 
-namespace Assets.GRL.Scripts
+namespace Assets.Scripts.Cars
 {
     public class CarInputManagerLive : NetworkBehaviour
     {
@@ -21,7 +21,7 @@ namespace Assets.GRL.Scripts
         public override void FixedUpdateNetwork()
         {
             // Both physical and simulated cars read input from the driver's client
-            if (GetInput<Player.PlayerInputProvider.CarInput>(out var input) == false) return;
+            if (GetInput<PlayerInputProvider.CarInput>(out var input) == false) return;
 
             throttleInput = input.carControlValue.y;
             steeringInput = input.carControlValue.x;

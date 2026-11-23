@@ -1,6 +1,5 @@
-using Assets.GRL.Scripts;
 using Assets.GRL.Scripts.Managers;
-using cryptokartz.Scripts.Car;
+using Assets.Scripts.Cars;
 using cryptokartz.Scripts.Player;
 using Fusion;
 using Fusion.Sockets;
@@ -16,7 +15,7 @@ using UnityEngine.Networking; // Added for REST API
 using uPLibrary.Networking.M2Mqtt.Messages;
 using static RaceAnimationController;
 
-namespace cryptokartz.Scripts.GameControllers
+namespace Assets.Scripts.Managers
 {
     [SimulationBehaviour(Modes = SimulationModes.Server)]
     public class GameManager : SimulationBehaviour, INetworkRunnerCallbacks, ISpawned, IDespawned
