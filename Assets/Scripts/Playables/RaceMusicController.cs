@@ -85,7 +85,11 @@ namespace Racing.Playables
             audioSource.playOnAwake = false;
 
             _graph = PlayableGraph.Create($"RaceMusicGraph_{gameObject.name}");
+#if UNITY_WEBGL && !UNITY_EDITOR
+            _graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
+#else
             _graph.SetTimeUpdateMode(DirectorUpdateMode.DSPClock);
+#endif
 
             var output = AudioPlayableOutput.Create(_graph, "RaceMusicOutput", audioSource);
 

@@ -79,12 +79,14 @@ public class RaceAnimationController : NetworkBehaviour
 
         if (Runner.IsServer)
         {
+#if !UNITY_WEBGL || UNITY_EDITOR
             if (M2MqttUnityClientNetwork.Instance != null)
             {
                 M2MqttUnityClientNetwork.Instance.OnMessageReceived += DecodeStateMessage;
                 string topic = $"race/{Runner.SessionInfo.Name}/state";
                 M2MqttUnityClientNetwork.Instance.SubscribeToTopic(topic);
             }
+#endif
         }
         else
         {
@@ -95,10 +97,12 @@ public class RaceAnimationController : NetworkBehaviour
 
     public override void Despawned(NetworkRunner runner, bool hasState)
     {
+#if !UNITY_WEBGL || UNITY_EDITOR
         if (Runner.IsServer && M2MqttUnityClientNetwork.Instance != null)
         {
             M2MqttUnityClientNetwork.Instance.OnMessageReceived -= DecodeStateMessage;
         }
+#endif
     }
 
     private void DecodeStateMessage(string topic, byte[] message)
