@@ -33,6 +33,7 @@ Transform:
   - {fileID: 1100000000000000021}
   - {fileID: 1100000000000000031}
   - {fileID: 1100000000000000041}
+  - {fileID: 9067620323574866157}
   m_Father: {fileID: 7330816345406173952}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1100000000000000010
@@ -635,6 +636,58 @@ Transform:
   - {fileID: 168323089734545012}
   m_Father: {fileID: 7330816345406173952}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &4768041179152649483
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 9067620323574866157}
+  - component: {fileID: 4691023720891825221}
+  m_Layer: 0
+  m_Name: StartLightRig
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &9067620323574866157
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4768041179152649483}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 2663707786699997650}
+  m_Father: {fileID: 1100000000000000002}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4691023720891825221
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4768041179152649483}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 19d13f60fa0f4e241807b09863560eea, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Racing.Playables.StartLightLiftController
+  startLightAnimator: {fileID: 4758358568478018216}
+  animatedRigTransform: {fileID: 2663707786699997650}
+  liftClip: {fileID: 7400000, guid: d9411fa5004008b468f9fb261057811b, type: 2}
+  liftDurationSeconds: 3
+  startLoweredOnAwake: 1
+  loweredLocalY: -0.35
+  raisedLocalY: 0.02
 --- !u!1 &6860906129467054461
 GameObject:
   m_ObjectHideFlags: 0
@@ -650,6 +703,9 @@ GameObject:
   - component: {fileID: 2168714008141207826}
   - component: {fileID: 1895643468334414196}
   - component: {fileID: 8434947579280056378}
+  - component: {fileID: 6006558061010908425}
+  - component: {fileID: 385713609568457188}
+  - component: {fileID: 2886204638033801313}
   m_Layer: 0
   m_Name: RaceTrackShell
   m_TagString: Untagged
@@ -759,8 +815,15 @@ MonoBehaviour:
   TrackStartline: {fileID: 3921426343606308411, guid: faf3a77048a717847951f80dd688a6a3, type: 3}
   TrackSurface: {fileID: 2862788345809905930, guid: 93cc4cd6cfb69584f905c2ea45fd6097, type: 3}
   trackIsRendered: 0
+  tapeWidthMeters: 0.0508
+  trackSurfaceSizeMeters: {x: 3.67, y: 4.27}
   trackDrawController: {fileID: 8434947579280056378}
+  dynamicRaceGraphManager: {fileID: 385713609568457188}
   trackDrawDurationSeconds: 3
+  startLightRig: {fileID: 9067620323574866157}
+  startLightLiftController: {fileID: 4691023720891825221}
+  startLightLocalOffset: {x: 0, y: 0, z: 0}
+  startLightLiftDurationSeconds: 3
 --- !u!320 &1895643468334414196
 PlayableDirector:
   m_ObjectHideFlags: 0
@@ -789,10 +852,146 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 79022acca61e58f45a587f8a9ca31888, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Assets.CryptoKartz.Scripts.TrackDrawPlayableController
+  m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.Playables.TrackDrawPlayableController
   drawAmountProperty: _Draw_Amount
   defaultDrawDuration: 3
   useMaterialInstance: 1
+--- !u!82 &6006558061010908425
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6860906129467054461}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 0}
+  m_Resource: {fileID: 0}
+  m_PlayOnAwake: 0
+  m_Volume: 1
+  m_Pitch: 1
+  Loop: 0
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 128
+  DopplerLevel: 1
+  MinDistance: 1
+  MaxDistance: 500
+  Pan2D: 0
+  rolloffMode: 0
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+--- !u!114 &385713609568457188
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6860906129467054461}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9e9ca3de74871c4469089c79437c4efe, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Racing.Playables.DynamicRaceGraphManager
+  minPreRaceDurationSeconds: 18
+  trackDrawDurationSeconds: 3
+  startLightsLiftDelayAfterDrawSeconds: 0.25
+  startLightsLiftDurationSeconds: 3
+  trackDrawPlayableController: {fileID: 8434947579280056378}
+  trackDrawController: {fileID: 0}
+  startLightLiftController: {fileID: 4691023720891825221}
+  raceMusicController: {fileID: 2886204638033801313}
+  lateJoinSnapThresholdSeconds: 0.25
+  stingerEventTypes: 01
+--- !u!114 &2886204638033801313
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6860906129467054461}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 699b7e980c271a14984efb839534e303, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Racing.Playables.RaceMusicController
+  stagingLoopClip: {fileID: 8300000, guid: 14d8aaa590dc5b54c9c4913679a91cd0, type: 3}
+  inProgressMusicClip: {fileID: 0}
+  defaultStingerClip: {fileID: 0}
+  defaultFadeSeconds: 1.25
+  finishedMusicVolume: 0.25
 --- !u!1001 &1100000000000001000
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1723,3 +1922,70 @@ MonoBehaviour:
   m_Script: {fileID: -1552182283, guid: e725a070cec140c4caffb81624c8c787, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Fusion.Runtime.dll::Fusion.NetworkObject
+--- !u!1001 &7876757388705360605
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 9067620323574866157}
+    m_Modifications:
+    - target: {fileID: 5312199182147480335, guid: 56892ada572c8c74ab35fb6ac62977fd, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5312199182147480335, guid: 56892ada572c8c74ab35fb6ac62977fd, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.35
+      objectReference: {fileID: 0}
+    - target: {fileID: 5312199182147480335, guid: 56892ada572c8c74ab35fb6ac62977fd, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5312199182147480335, guid: 56892ada572c8c74ab35fb6ac62977fd, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5312199182147480335, guid: 56892ada572c8c74ab35fb6ac62977fd, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5312199182147480335, guid: 56892ada572c8c74ab35fb6ac62977fd, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5312199182147480335, guid: 56892ada572c8c74ab35fb6ac62977fd, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5312199182147480335, guid: 56892ada572c8c74ab35fb6ac62977fd, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5312199182147480335, guid: 56892ada572c8c74ab35fb6ac62977fd, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5312199182147480335, guid: 56892ada572c8c74ab35fb6ac62977fd, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6274241172190992784, guid: 56892ada572c8c74ab35fb6ac62977fd, type: 3}
+      propertyPath: m_Name
+      value: StartLight
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 56892ada572c8c74ab35fb6ac62977fd, type: 3}
+--- !u!4 &2663707786699997650 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 5312199182147480335, guid: 56892ada572c8c74ab35fb6ac62977fd, type: 3}
+  m_PrefabInstance: {fileID: 7876757388705360605}
+  m_PrefabAsset: {fileID: 0}
+--- !u!95 &4758358568478018216 stripped
+Animator:
+  m_CorrespondingSourceObject: {fileID: 3406631120792903797, guid: 56892ada572c8c74ab35fb6ac62977fd, type: 3}
+  m_PrefabInstance: {fileID: 7876757388705360605}
+  m_PrefabAsset: {fileID: 0}

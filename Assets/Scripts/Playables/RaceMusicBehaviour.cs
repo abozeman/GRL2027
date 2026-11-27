@@ -1,6 +1,6 @@
-﻿using Assets.Scripts.Playables;
-using System;
+﻿using System;
 using UnityEngine;
+using UnityEngine.Animations;
 using UnityEngine.Audio;
 using UnityEngine.Playables;
 
@@ -43,10 +43,12 @@ namespace Racing.Playables
         {
             if (!_mixer.IsValid() || targets == null) return;
 
+            int count = Math.Min(_inputCount, targets.Length);
             for (int i = 0; i < _inputCount; i++)
             {
-                _startWeights[i] = _mixer.GetInputWeight(i);
-                _targetWeights[i] = i < targets.Length ? Mathf.Clamp01(targets[i]) : 0f;
+                float currentWeight = _mixer.GetInputWeight(i);
+                _startWeights[i] = currentWeight;
+                _targetWeights[i] = i < count ? Mathf.Clamp01(targets[i]) : currentWeight;
             }
 
             if (fadeSeconds <= 0.001)
@@ -68,7 +70,7 @@ namespace Racing.Playables
         {
             if (!_isFading || !_mixer.IsValid()) return;
 
-            _fadeElapsed += info.deltaTime;
+            _fadeElapsed += Math.Max(0.0, info.deltaTime);
             float t = _fadeDuration > 0.0
                 ? Mathf.Clamp01((float)(_fadeElapsed / _fadeDuration))
                 : 1f;
@@ -88,134 +90,6 @@ namespace Racing.Playables
                 float weight = Mathf.Lerp(_startWeights[i], _targetWeights[i], t);
                 _mixer.SetInputWeight(i, weight);
             }
-        }
-    }
-
-    [RequireComponent(typeof(AudioSource))]
-    public class RaceMusicController : MonoBehaviour
-    {
-        [Header("Music Clips")]
-        [SerializeField] private AudioClip stagingLoopClip;
-        [SerializeField] private AudioClip activeRaceLoopClip;
-        [SerializeField] private AudioClip defaultStingerClip;
-
-        [Header("Crossfade Settings")]
-        [SerializeField] private double defaultFadeSeconds = 1.25;
-
-        private PlayableGraph _graph;
-        private AudioMixerPlayable _musicMixer;
-        private ScriptPlayable<RaceMusicBehaviour> _musicBehaviourPlayable;
-        private AudioClipPlayable _stagingPlayable;
-        private AudioClipPlayable _activePlayable;
-
-        private void Awake()
-        {
-            BuildGraph();
-        }
-
-        private void OnDestroy()
-        {
-            if (_graph.IsValid())
-            {
-                _graph.Destroy();
-            }
-        }
-
-        public void BuildGraph()
-        {
-            if (_graph.IsValid())
-            {
-                _graph.Destroy();
-            }
-
-            var audioSource = GetComponent<AudioSource>();
-            audioSource.playOnAwake = false;
-
-            _graph = PlayableGraph.Create("RaceMusicGraph");
-            _graph.SetTimeUpdateMode(DirectorUpdateMode.DSPClock);
-
-            var output = AudioPlayableOutput.Create(_graph, "RaceMusicOutput", audioSource);
-
-            // Port 0: Staging loop | Port 1: Active race loop | Port 2: One-shot stinger
-            _musicMixer = AudioMixerPlayable.Create(_graph, 3);
-            output.SetSourcePlayable(_musicMixer);
-
-            _musicBehaviourPlayable = ScriptPlayable<RaceMusicBehaviour>.Create(_graph);
-            _musicBehaviourPlayable.GetBehaviour().Initialize(_musicMixer);
-
-            // Drive weight interpolation alongside the graph without occupying an active audible port
-            _graph.Connect(_musicBehaviourPlayable, 0, _musicMixer, 2);
-            _musicMixer.SetInputWeight(2, 0f);
-
-            _stagingPlayable = ConnectLoop(stagingLoopClip, 0, initialWeight: 1f);
-            _activePlayable = ConnectLoop(activeRaceLoopClip, 1, initialWeight: 0f);
-
-            _graph.Play();
-        }
-
-        private AudioClipPlayable ConnectLoop(AudioClip clip, int port, float initialWeight)
-        {
-            if (clip == null) return default;
-
-            var clipPlayable = AudioClipPlayable.Create(_graph, clip, looping: true);
-            _graph.Connect(clipPlayable, 0, _musicMixer, port);
-            _musicMixer.SetInputWeight(port, initialWeight);
-            return clipPlayable;
-        }
-
-        public void ApplyRacePhase(RacePhase phase, double elapsedInPhase = 0.0, bool snapImmediate = false)
-        {
-            if (!_graph.IsValid())
-            {
-                BuildGraph();
-            }
-
-            SeekLoop(_stagingPlayable, stagingLoopClip, elapsedInPhase);
-            SeekLoop(_activePlayable, activeRaceLoopClip, elapsedInPhase);
-
-            float[] targetWeights = phase switch
-            {
-                RacePhase.Scheduled or
-                RacePhase.PreRace or
-                RacePhase.AcceptingContestants or
-                RacePhase.Countdown => new[] { 1f, 0f, 0f },
-
-                RacePhase.InProgress => new[] { 0f, 1f, 0f },
-
-                RacePhase.Finished => new[] { 0.3f, 0f, 0f },
-
-                _ => new[] { 0f, 0f, 0f }
-            };
-
-            double fadeDuration = snapImmediate ? 0.0 : defaultFadeSeconds;
-            _musicBehaviourPlayable.GetBehaviour().SetTargetWeights(targetWeights, fadeDuration);
-
-            if (snapImmediate)
-            {
-                _graph.Evaluate(0f);
-            }
-        }
-
-        public void PlayStinger(AudioClip overrideClip = null)
-        {
-            AudioClip clip = overrideClip != null ? overrideClip : defaultStingerClip;
-            if (clip == null || !_musicMixer.IsValid()) return;
-
-            if (_musicMixer.GetInput(2).IsValid())
-            {
-                _graph.Disconnect(_musicMixer, 2);
-            }
-
-            var stingerPlayable = AudioClipPlayable.Create(_graph, clip, looping: false);
-            _graph.Connect(stingerPlayable, 0, _musicMixer, 2);
-            _musicMixer.SetInputWeight(2, 1f);
-        }
-
-        private void SeekLoop(AudioClipPlayable playable, AudioClip clip, double elapsedSeconds)
-        {
-            if (!playable.IsValid() || clip == null || clip.length <= 0.0001) return;
-            double wrappedTime = Math.Max(0.0, elapsedSeconds) % clip.length;
-            playable.SetTime(wrappedTime);
         }
     }
 }

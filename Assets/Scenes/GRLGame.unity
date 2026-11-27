@@ -119,6 +119,114 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1 &279138560
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 279138563}
+  - component: {fileID: 279138562}
+  - component: {fileID: 279138561}
+  m_Layer: 0
+  m_Name: DsiTrackingSystem
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &279138561
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 279138560}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e39e8b71326ff794585c1fc104c772cc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Racing.DSI.DsiDebugFeeder
+  tracker: {fileID: 279138562}
+  autoFindTracker: 1
+  autoStreamOnStart: 0
+  seedLapOneImmediately: 1
+  secondsBetweenUpdates: 1.1
+  maxSimulatedLaps: 5
+  deterministicSeed: 2027
+  sampleRacers:
+  - racerId: car_01
+    displayName: APEX_01
+    baseDsi: 83.2
+    trendPerLap: 2.4
+    baseSpatialError: 0.18
+    baseSmoothnessJerk: 0.85
+    baseReactionLagMs: 78
+    baseVelocityDelta: -0.22
+  - racerId: car_02
+    displayName: VORTEX_07
+    baseDsi: 79.4
+    trendPerLap: 1.8
+    baseSpatialError: 0.24
+    baseSmoothnessJerk: 0.79
+    baseReactionLagMs: 92
+    baseVelocityDelta: -0.4
+  - racerId: car_03
+    displayName: NOVA_12
+    baseDsi: 72.5
+    trendPerLap: -1.1
+    baseSpatialError: 0.31
+    baseSmoothnessJerk: 0.72
+    baseReactionLagMs: 112
+    baseVelocityDelta: -0.75
+  - racerId: car_04
+    displayName: KINETIC_99
+    baseDsi: 65.8
+    trendPerLap: 3.1
+    baseSpatialError: 0.38
+    baseSmoothnessJerk: 0.66
+    baseReactionLagMs: 124
+    baseVelocityDelta: -0.95
+  manualRacerId: car_01
+  manualDisplayName: APEX_01
+  manualLapNumber: 1
+  manualDsiScore: 88.5
+  manualSpatialError: 0.12
+  manualSmoothnessJerk: 0.91
+  manualReactionLagMs: 64
+  manualVelocityDelta: 0.08
+--- !u!114 &279138562
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 279138560}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 627077719c6508a469b900e72b5d52d3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Racing.DSI.RacerLapDsiTracker
+  registerAsSingleton: 1
+  verboseLogging: 0
+--- !u!4 &279138563
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 279138560}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1121085635}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &990187199
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -224,6 +332,112 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
+--- !u!1001 &1121085634
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 279138563}
+    m_Modifications:
+    - target: {fileID: 2122212836423930854, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: tracker
+      value: 
+      objectReference: {fileID: 279138562}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_Pivot.x
+      value: 0.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_Pivot.y
+      value: 0.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_AnchorMax.x
+      value: 0.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_AnchorMax.y
+      value: 0.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_AnchorMin.x
+      value: 0.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_AnchorMin.y
+      value: 0.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 1180
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 620
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 2.35
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_AnchoredPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_AnchoredPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8141476165119604612, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+      propertyPath: m_Name
+      value: DsiLeaderboardPanel
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+--- !u!224 &1121085635 stripped
+RectTransform:
+  m_CorrespondingSourceObject: {fileID: 4789568915013016732, guid: b890b6a9c4dfb5d4a8c02bd5532cb3be, type: 3}
+  m_PrefabInstance: {fileID: 1121085634}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &780406800604189458
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -357,3 +571,4 @@ SceneRoots:
   - {fileID: 780406800604189458}
   - {fileID: 990187199}
   - {fileID: 3146580945295833224}
+  - {fileID: 279138563}

@@ -450,6 +450,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ced29fab8398c9441814438b90d8db0d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: '::'
+  baseUrl: 
   raceUIButtonContainer: {fileID: 2134480856}
   raceButtonPrefab: {fileID: 688320000250573698, guid: 9fb3652628afd924aa3cd12cb9d5269e, type: 3}
   WarehouseJSON: {fileID: 4900000, guid: 6c32cf9912d21f14e9ded9f00085d249, type: 3}
@@ -1555,6 +1556,7 @@ GameObject:
   - component: {fileID: 2034881683}
   - component: {fileID: 2034881685}
   - component: {fileID: 2034881684}
+  - component: {fileID: 2034881686}
   m_Layer: 0
   m_Name: RaceGraphManager
   m_TagString: Untagged
@@ -1634,7 +1636,7 @@ AudioSource:
     m_Curve:
     - serializedVersion: 3
       time: 0
-      value: 1
+      value: 0
       inSlope: 0
       outSlope: 0
       tangentMode: 0
@@ -1686,9 +1688,33 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9e9ca3de74871c4469089c79437c4efe, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Racing.Playables.DynamicRaceGraphManager
-  raceMusicController: {fileID: 0}
+  minPreRaceDurationSeconds: 18
+  trackDrawDurationSeconds: 3
+  startLightsLiftDelayAfterDrawSeconds: 0.25
+  startLightsLiftDurationSeconds: 3
+  trackDrawPlayableController: {fileID: 0}
+  trackDrawController: {fileID: 0}
+  startLightLiftController: {fileID: 0}
+  raceMusicController: {fileID: 2034881686}
   lateJoinSnapThresholdSeconds: 0.25
   stingerEventTypes: 01
+--- !u!114 &2034881686
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2034881682}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 699b7e980c271a14984efb839534e303, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Racing.Playables.RaceMusicController
+  stagingLoopClip: {fileID: 8300000, guid: 14d8aaa590dc5b54c9c4913679a91cd0, type: 3}
+  inProgressMusicClip: {fileID: 0}
+  defaultStingerClip: {fileID: 0}
+  defaultFadeSeconds: 1.25
+  finishedMusicVolume: 0.25
 --- !u!1 &2047804208
 GameObject:
   m_ObjectHideFlags: 0

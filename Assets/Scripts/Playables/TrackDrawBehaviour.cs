@@ -169,7 +169,7 @@ namespace Racing.Playables
                 ? durationOverride.Value
                 : defaultDrawDurationSeconds;
 
-            double elapsed = Math.Max(0.0, currentClockTime - drawStartTime);
+            double elapsed = PlayableTimeMath.ComputeElapsed(drawStartTime, currentClockTime);
             _drawPlayable.GetBehaviour().SeekAndPlay(elapsed, duration);
 
             // Evaluate immediately so late joiners and snaps apply on the exact frame received

@@ -1,12 +1,12 @@
 using Assets.Scripts.Models;
 using Assets.Scripts.Playables;
 using Fusion;
+using Racing.Playables;
 using System.Collections;
 using UnityEngine;
 
 namespace Assets.Scripts.Managers
 {
-    // Removed INetworkRunnerCallbacks since they are unused and add clutter[cite: 2]
     public class GRLTrackVisualsManagerV2 : NetworkBehaviour, ITrackDefinitionManager
     {
         public GameObject TrackExterior;
@@ -32,9 +32,16 @@ namespace Assets.Scripts.Managers
         public float tapeWidthMeters = 0.0508f; // 5.1 cm / 2 inches
         public Vector2 trackSurfaceSizeMeters = new Vector2(3.67f, 4.27f);
 
-        [Header("Playables Track Draw")]
+        [Header("Playables Track Draw & Race Graph")]
         [SerializeField] private TrackDrawPlayableController trackDrawController;
+        [SerializeField] private DynamicRaceGraphManager dynamicRaceGraphManager;
         [SerializeField] private double trackDrawDurationSeconds = 3.0;
+
+        [Header("Start Lights Rig")]
+        [SerializeField] private Transform startLightRig;
+        [SerializeField] private StartLightLiftController startLightLiftController;
+        [SerializeField] private Vector3 startLightLocalOffset = Vector3.zero;
+        [SerializeField] private double startLightLiftDurationSeconds = 3.0;
 
         public override void Spawned()
         {
@@ -94,6 +101,22 @@ namespace Assets.Scripts.Managers
             m_TrackExterior = EnsureLineContainer(m_TrackExterior, visualsRoot, "TrackExterior", TrackExterior, containerParent, 0.003f);
             m_TrackInterior = EnsureLineContainer(m_TrackInterior, visualsRoot, "TrackInterior", TrackInterior, containerParent, 0.003f);
             m_TrackStartline = EnsureLineContainer(m_TrackStartline, visualsRoot, "TrackStartline", TrackStartline, containerParent, 0.005f);
+
+            if (startLightRig == null && visualsRoot != null)
+            {
+                startLightRig = visualsRoot.Find("StartLightRig");
+            }
+
+            if (startLightLiftController == null && startLightRig != null)
+            {
+                startLightLiftController = startLightRig.GetComponent<StartLightLiftController>();
+            }
+
+            if (dynamicRaceGraphManager == null)
+            {
+                dynamicRaceGraphManager = GetComponent<DynamicRaceGraphManager>()
+                    ?? FindAnyObjectByType<DynamicRaceGraphManager>(FindObjectsInactive.Include);
+            }
         }
 
         private GameObject EnsureLineContainer(
@@ -204,12 +227,56 @@ namespace Assets.Scripts.Managers
                 }
             }
 
+            AlignStartLightRigToStartLine(trackDefinition);
+
             trackIsRendered = true;
             _renderCoroutine = null;
             Debug.Log("[GRLTrackVisualsManagerV2] Track successfully rendered on Client.");
 
             TriggerTrackDrawPlayable();
             yield break;
+        }
+
+        private void AlignStartLightRigToStartLine(TrackDefinition trackDefinition)
+        {
+            if (startLightRig == null) return;
+
+            Transform visualsRoot = transform.Find("TrackVisualsRoot");
+            if (visualsRoot != null && startLightRig.parent != visualsRoot)
+            {
+                startLightRig.SetParent(visualsRoot, worldPositionStays: false);
+            }
+
+            if (trackDefinition?.StartLine != null && trackDefinition.StartLine.Length >= 2)
+            {
+                Vector2 p0 = trackDefinition.StartLine[0];
+                Vector2 p1 = trackDefinition.StartLine[1];
+                Vector2 mid = (p0 + p1) * 0.5f;
+
+                // TrackStartline is rotated (90, 0, 0), so 2D track (x, y) maps to TrackVisualsRoot local (x, 0, y)
+                Vector3 localCenter = new Vector3(mid.x, 0f, mid.y);
+                Vector3 lineDir = new Vector3(p1.x - p0.x, 0f, p1.y - p0.y);
+                Quaternion localRot = Quaternion.identity;
+
+                if (lineDir.sqrMagnitude > 0.0001f)
+                {
+                    Vector3 forward = Vector3.Cross(Vector3.up, lineDir.normalized).normalized;
+                    if (forward.sqrMagnitude > 0.0001f)
+                    {
+                        localRot = Quaternion.LookRotation(forward, Vector3.up);
+                    }
+                }
+
+                startLightRig.localPosition = localCenter + (localRot * startLightLocalOffset);
+                startLightRig.localRotation = localRot;
+                startLightRig.localScale = Vector3.one;
+            }
+            else
+            {
+                startLightRig.localPosition = startLightLocalOffset;
+                startLightRig.localRotation = Quaternion.identity;
+                startLightRig.localScale = Vector3.one;
+            }
         }
 
         private void ConfigureLineRenderer(LineRenderer lineRenderer, bool loop)
@@ -225,23 +292,50 @@ namespace Assets.Scripts.Managers
 
         private void TriggerTrackDrawPlayable()
         {
-            if (trackDrawController == null) return; 
+            if (trackDrawController == null)
+            {
+                trackDrawController = GetComponent<TrackDrawPlayableController>();
+            }
+            if (trackDrawController == null) return;
 
             trackDrawController.SetTrackRenderers(
                 m_TrackExterior,
                 m_TrackInterior,
                 m_TrackStartline
-            ); 
+            );
 
-            // Replace with your synced state/draw start time & network/game clock
-            double drawStartTime = Time.timeAsDouble; 
-            double currentTime = Time.timeAsDouble; 
+            // When DynamicRaceGraphManager is present, let it own the exact 3-step PreRace sequence
+            // (Step 1: Track Draw -> Step 2: Lead-up Music -> Step 3: Start Lights Lift).
+            if (dynamicRaceGraphManager == null)
+            {
+                dynamicRaceGraphManager = GetComponent<DynamicRaceGraphManager>()
+                    ?? FindAnyObjectByType<DynamicRaceGraphManager>(FindObjectsInactive.Include);
+            }
+
+            if (dynamicRaceGraphManager != null)
+            {
+                dynamicRaceGraphManager.NotifyTrackRenderersReady(trackDrawController, startLightLiftController);
+                return;
+            }
+
+            // Standalone fallback when no DynamicRaceGraphManager is in the scene
+            double drawStartTime = Time.timeAsDouble;
+            double currentTime = Time.timeAsDouble;
 
             trackDrawController.PlayOrSeekTrackDraw(
                 drawStartTime: drawStartTime,
                 currentClockTime: currentTime,
                 durationOverride: trackDrawDurationSeconds
             );
+
+            if (startLightLiftController != null)
+            {
+                startLightLiftController.PlayOrSeekLift(
+                    liftStartTime: drawStartTime,
+                    currentClockTime: currentTime,
+                    durationOverride: startLightLiftDurationSeconds
+                );
+            }
         }
     }
 }

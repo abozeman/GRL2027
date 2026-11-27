@@ -5,6 +5,7 @@ using Fusion.Sockets;
 using M2MqttUnity;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Racing.Playables;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -114,9 +115,23 @@ namespace Assets.Scripts.Managers
         [Tooltip("HTTP timeout in seconds for DB registration, Orchestrator start, and rollback requests.")]
         [SerializeField] private int httpTimeoutSeconds = 15;
 
+        [Header("Race Phase Timing Floors")]
+        [Tooltip("Minimum enforced Pre-Race duration in seconds (always clamped to at least 15s).")]
+        [SerializeField, Min(15)] private int minPreRaceDurationSeconds = 18;
+
         private string API_BASE_URL => GRLNetworkConfig.ResolveApiRootUrl(apiBaseUrlOverride);
         private SceneRef sRef;
         private string _serverType;
+
+        private void OnValidate()
+        {
+            minPreRaceDurationSeconds = Mathf.CeilToInt((float)PlayableTimeMath.ClampPreRaceFloor(minPreRaceDurationSeconds));
+        }
+
+        private int GetEffectivePreRaceSecs(int requestedPreRaceSecs)
+        {
+            return Mathf.CeilToInt((float)PlayableTimeMath.EnforceMinPreRaceDuration(requestedPreRaceSecs, minPreRaceDurationSeconds));
+        }
 
         public void Awake()
         {
@@ -331,6 +346,12 @@ namespace Assets.Scripts.Managers
             }
 
             // Pack all session metadata including placeholder "raceId" key so SessionInfo.UpdateCustomProperties can populate it in Step 2.
+            int effectivePreRaceSecs = GetEffectivePreRaceSecs(config.PreRaceSecs);
+            if (effectivePreRaceSecs != config.PreRaceSecs)
+            {
+                Debug.Log($"[ServerManager] [Step 1/3 Timing] Clamped preRaceSecs from {config.PreRaceSecs}s to floor {effectivePreRaceSecs}s | room_name={roomName} | race_id={PendingRaceIdLabel}");
+            }
+
             var sessionProperties = new Dictionary<string, SessionProperty>
             {
                 { "trackId", config.TrackId ?? string.Empty },
@@ -338,7 +359,7 @@ namespace Assets.Scripts.Managers
                 { "raceType", config.RaceType ?? string.Empty },
                 { "raceId", string.Empty },
                 { "lapTarget", config.LapTarget },
-                { "preRaceSecs", config.PreRaceSecs },
+                { "preRaceSecs", effectivePreRaceSecs },
                 { "acceptContestantsSecs", config.AcceptContestantsSecs },
                 { "countdownSecs", config.CountdownSecs }
             };
@@ -384,6 +405,7 @@ namespace Assets.Scripts.Managers
                 };
             }
 
+            int effectivePreRaceSecs = GetEffectivePreRaceSecs(config.PreRaceSecs);
             var payloadObj = new CreateRacePayload
             {
                 lobby_name = lobbyName,
@@ -393,7 +415,7 @@ namespace Assets.Scripts.Managers
                 race_type = config.RaceType,
                 target_laps = config.LapTarget,
                 scheduled_secs = config.ScheduledSecs,
-                pre_race_secs = config.PreRaceSecs,
+                pre_race_secs = effectivePreRaceSecs,
                 accept_contestants_secs = config.AcceptContestantsSecs,
                 countdown_secs = config.CountdownSecs
             };
@@ -494,6 +516,7 @@ namespace Assets.Scripts.Managers
                 return (false, $"Invalid Orchestrator Start API URL: {urlError}");
             }
 
+            int effectivePreRaceSecs = GetEffectivePreRaceSecs(config.PreRaceSecs);
             var payloadObj = new StartOrchestratorPayload
             {
                 race_id = raceId,
@@ -506,7 +529,7 @@ namespace Assets.Scripts.Managers
                 server_type = _serverType,
                 target_laps = config.LapTarget,
                 scheduled_secs = config.ScheduledSecs,
-                pre_race_secs = config.PreRaceSecs,
+                pre_race_secs = effectivePreRaceSecs,
                 accept_contestants_secs = config.AcceptContestantsSecs,
                 countdown_secs = config.CountdownSecs
             };

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Racing.Playables;
 using UnityEngine;
 using UnityEngine.Playables;
 
@@ -101,7 +102,7 @@ namespace Assets.Scripts.Playables
 
         /// <summary>
         /// Starts or seeks the track draw animation relative to drawStartTime.
-        /// If elapsed >= duration, snaps immediately to 1f for late joiners[cite: 1].
+        /// If elapsed >= duration, snaps immediately to 1f for late joiners.
         /// </summary>
         public void PlayOrSeekTrackDraw(
             double drawStartTime,
@@ -112,9 +113,11 @@ namespace Assets.Scripts.Playables
                 return;
 
             double duration = Math.Max(0.01, durationOverride ?? defaultDrawDuration);
-            double elapsed = Math.Max(0.0, currentClockTime - drawStartTime);
+            double elapsed = PlayableTimeMath.ComputeElapsed(drawStartTime, currentClockTime);
 
             EnsureGraph();
+            if (!_scrubPlayable.IsValid() || _behaviour == null)
+                return;
 
             _behaviour.Configure(
                 _targetRenderers,
@@ -124,7 +127,7 @@ namespace Assets.Scripts.Playables
                 useMaterialInstance: useMaterialInstance
             );
 
-            // Late-joiner / already-finished case: snap straight to fully drawn[cite: 1]
+            // Late-joiner / already-finished case: snap straight to fully drawn
             if (elapsed >= duration)
             {
                 _graph.Stop();
@@ -132,7 +135,7 @@ namespace Assets.Scripts.Playables
                 return;
             }
 
-            // Active or mid-progress case: seek to elapsed time and play[cite: 1]
+            // Active or mid-progress case: seek to elapsed time and play
             _scrubPlayable.SetDuration(duration);
             _scrubPlayable.SetTime(elapsed);
             _graph.Play();
@@ -140,7 +143,7 @@ namespace Assets.Scripts.Playables
         }
 
         /// <summary>
-        /// Immediately sets _Draw_Amount (useful for hiding before draw or snapping to finished)[cite: 1].
+        /// Immediately sets _Draw_Amount (useful for hiding before draw or snapping to finished).
         /// </summary>
         public void SetDrawAmountImmediate(float amount)
         {
@@ -148,6 +151,8 @@ namespace Assets.Scripts.Playables
                 return;
 
             EnsureGraph();
+            if (!_scrubPlayable.IsValid() || _behaviour == null)
+                return;
             _behaviour.Configure(
                 _targetRenderers,
                 drawAmountProperty,
