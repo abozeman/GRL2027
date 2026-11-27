@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using uPLibrary.Networking.M2Mqtt;
 using uPLibrary.Networking.M2Mqtt.Messages;
+using Assets.Scripts.Config;
 using Fusion;
 
 namespace M2MqttUnity
@@ -17,8 +18,10 @@ namespace M2MqttUnity
         public event Action ConnectionSucceeded;
 
         [Header("MQTT broker configuration")]
-        public string brokerAddress = "192.168.2.49";
-        public int brokerPort = 1883;
+        [Tooltip("Optional broker host override. Leave blank to use GRLNetworkConfig / environment variables.")]
+        public string brokerAddress = "";
+        [Tooltip("Optional broker port override. Set to 0 to use GRLNetworkConfig / environment variables.")]
+        public int brokerPort = 0;
         public bool isEncrypted = false;
 
         [Header("Connection parameters")]
@@ -121,9 +124,19 @@ namespace M2MqttUnity
         {
             yield return new WaitForSecondsRealtime(connectionDelay / 1000f);
 
+            string activeBrokerAddress = GRLNetworkConfig.ResolveMqttBrokerAddress(brokerAddress);
+            int activeBrokerPort = GRLNetworkConfig.ResolveMqttBrokerPort(brokerPort);
+            bool activeEncrypted = GRLNetworkConfig.ResolveMqttEncrypted(isEncrypted);
+
+            if (string.IsNullOrWhiteSpace(activeBrokerAddress))
+            {
+                Debug.LogError("[MQTT] Cannot connect: MQTT broker address is not configured. Set GRL_MQTT_BROKER_ADDRESS / GRL_SERVER_HOST, grl_config.json, or Assets/Resources/GRLNetworkConfig.asset.");
+                yield break;
+            }
+
             if (client == null)
             {
-                client = new MqttClient(brokerAddress, brokerPort, isEncrypted, null, null, isEncrypted ? MqttSslProtocols.TLSv1_2 : MqttSslProtocols.None);
+                client = new MqttClient(activeBrokerAddress, activeBrokerPort, activeEncrypted, null, null, activeEncrypted ? MqttSslProtocols.TLSv1_2 : MqttSslProtocols.None);
             }
 
             client.Settings.TimeoutOnConnection = timeoutOnConnection;
@@ -142,7 +155,7 @@ namespace M2MqttUnity
                 if (client.IsConnected)
                 {
                     client.MqttMsgPublishReceived += OnMqttMessageReceived;
-                    Debug.Log($"[MQTT] Global Client Connected to {brokerAddress} as {clientId}");
+                    Debug.Log($"[MQTT] Global Client Connected to {activeBrokerAddress}:{activeBrokerPort} as {clientId}");
                     ConnectionSucceeded?.Invoke();
                 }
             }

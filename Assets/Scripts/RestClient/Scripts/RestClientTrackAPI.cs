@@ -1,3 +1,4 @@
+using Assets.Scripts.Config;
 using Assets.Scripts.Models;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -11,8 +12,9 @@ namespace Assets.Scripts.RestClient.Scripts
 {
     public class RestClientTrackAPI : Fusion.NetworkBehaviour
     {
+        [Tooltip("Optional REST API base URL override. Leave blank to use GRLNetworkConfig / environment variables.")]
         [SerializeField]
-        private string baseUrl = "http://192.168.2.49:8001";
+        private string baseUrl = "";
         //public TrackDefinitionV1 TrackDefV1 { get; private set; }
         public TrackDefinition TrackDef { get; private set; }
 
@@ -50,7 +52,8 @@ namespace Assets.Scripts.RestClient.Scripts
             };
 
             // send a post request
-            StartCoroutine(RestWebClient.Instance.HttpPost($"http://192.168.2.49:8001/getTrackDefinition",
+            string apiUrl = GRLNetworkConfig.BuildApiUrl("getTrackDefinition", baseUrl);
+            StartCoroutine(RestWebClient.Instance.HttpPost(apiUrl,
                 JsonUtility.ToJson(new GetTrackDefinitionsRequest { trackId = _track_id }),
                 (r) => OnGetTrackDefinitionRequestComplete(r), new List<RequestHeader> { header }));
         }

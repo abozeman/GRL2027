@@ -1,5 +1,6 @@
 using Assets.GRL.Scripts.Managers;
 using Assets.Scripts.Cars;
+using Assets.Scripts.Config;
 using cryptokartz.Scripts.Player;
 using Fusion;
 using Fusion.Sockets;
@@ -7,6 +8,7 @@ using M2MqttUnity;
 using Newtonsoft.Json;
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Text;            // Added for payload encoding
 using Unity.VisualScripting;
@@ -24,7 +26,15 @@ namespace Assets.Scripts.Managers
         [SerializeField] private NetworkObject _liveCarPrefab;
         [SerializeField] private NetworkObject _ghostCarPrefab;
         [SerializeField] private NetworkObject _simCarPrefab;
+
+        [Header("Baked Vehicle Pool (RaceTrackShell1/BakedVehiclePool)")]
+        [SerializeField] private NetworkObject _bakedLiveCar;
+        [SerializeField] private NetworkObject _bakedGhostCar;
+        [SerializeField] private List<NetworkObject> _bakedSimCars = new List<NetworkObject>();
+
         private GameObject _trackPlatform;
+        private TrackDefinitionManager _trackDefinitionManager;
+        private MasterTelemetrySubscriber _masterTelemetrySubscriber;
         RaceAnimationController raceAnimationController;
 
         private readonly Dictionary<PlayerRef, NetworkObject> _playerMap = new Dictionary<PlayerRef, NetworkObject>();
@@ -34,16 +44,49 @@ namespace Assets.Scripts.Managers
             public string Topic;
             public string Payload;
         }
-        private List<QueuedMessage> eventMessages = new List<QueuedMessage>();
+        private readonly ConcurrentQueue<QueuedMessage> _eventMessages = new ConcurrentQueue<QueuedMessage>();
+        private readonly ConcurrentQueue<PlayerRef> _pendingSimCarAssignments = new ConcurrentQueue<PlayerRef>();
+        private readonly ConcurrentQueue<PlayerRef> _pendingSimCarReleases = new ConcurrentQueue<PlayerRef>();
 
         private int TrackLevelId { get; set; }
         private string Vid { get; set; }
 
-        // Flask API URL (Update if not running locally on the same machine)
-        private readonly string API_BASE_URL = "http://192.168.2.49:8001/api";
+        [Header("API Configuration")]
+        [Tooltip("Optional REST API base URL override. Leave blank to use GRLNetworkConfig / environment variables.")]
+        [SerializeField] private string apiBaseUrlOverride = "";
+        private string API_BASE_URL => GRLNetworkConfig.ResolveApiRootUrl(apiBaseUrlOverride);
         public string SessionName;
+        public string RaceId { get; private set; } = string.Empty;
 
         public string RaceType { get; set; } = "practice"; // Defaults to practice for safety
+
+        public void SetRaceId(string raceId)
+        {
+            RaceId = string.IsNullOrWhiteSpace(raceId) ? string.Empty : raceId.Trim();
+            Debug.Log($"[GameManager] RaceId updated | room_name={SessionName} | race_id={(string.IsNullOrEmpty(RaceId) ? "(none)" : RaceId)}");
+        }
+
+        public string ResolveRaceId()
+        {
+            if (!string.IsNullOrEmpty(RaceId))
+            {
+                return RaceId;
+            }
+
+            if (Runner != null && Runner.SessionInfo != null && Runner.SessionInfo.IsValid &&
+                Runner.SessionInfo.Properties != null &&
+                Runner.SessionInfo.Properties.TryGetValue("raceId", out var raceIdProp))
+            {
+                string propValue = raceIdProp;
+                if (!string.IsNullOrWhiteSpace(propValue))
+                {
+                    RaceId = propValue.Trim();
+                    return RaceId;
+                }
+            }
+
+            return string.Empty;
+        }
 
         public void Spawned()
         {
@@ -66,6 +109,7 @@ namespace Assets.Scripts.Managers
 
                 Debug.Log($"[GameManager] Spawned in room: {SessionName} | Race Type: {RaceType}");
 
+                ResolveBakedVehiclePool();
 
                 if (M2MqttUnityClientNetwork.Instance != null && Runner != null)
                 {
@@ -115,7 +159,7 @@ namespace Assets.Scripts.Managers
 
                 if (topic.StartsWith($"game/manager/{myRoomName}"))
                 {
-                    eventMessages.Add(new QueuedMessage { Topic = topic, Payload = msg });
+                    _eventMessages.Enqueue(new QueuedMessage { Topic = topic, Payload = msg });
                 }
 
             }
@@ -128,13 +172,36 @@ namespace Assets.Scripts.Managers
 
         public override void FixedUpdateNetwork()
         {
-            if (eventMessages.Count > 0)
+            if (Runner == null || !Runner.IsServer) return;
+
+            while (_eventMessages.TryDequeue(out QueuedMessage msg))
             {
-                foreach (var msg in eventMessages)
+                ProcessMessage(msg.Topic, msg.Payload);
+            }
+
+            while (_pendingSimCarAssignments.TryDequeue(out PlayerRef player))
+            {
+                if (_carMap.ContainsKey(player)) continue;
+
+                NetworkObject simCar = grlSimulatedCarSpawn(_simCarPrefab, player);
+                if (simCar != null)
                 {
-                    ProcessMessage(msg.Topic, msg.Payload);
+                    _carMap[player] = simCar;
+                    Debug.Log($"[GameManager] Granted player {player.PlayerId} pooled simulated car '{simCar.name}' for practice.");
                 }
-                eventMessages.Clear();
+                else
+                {
+                    Debug.LogWarning($"[GameManager] No inactive simulated cars available in BakedVehiclePool for player {player.PlayerId}.");
+                }
+            }
+
+            while (_pendingSimCarReleases.TryDequeue(out PlayerRef player))
+            {
+                if (_carMap.TryGetValue(player, out NetworkObject pooledCar))
+                {
+                    DeactivatePooledCar(pooledCar);
+                    _carMap.Remove(player);
+                }
             }
         }
 
@@ -200,11 +267,9 @@ namespace Assets.Scripts.Managers
             // 2. The Gatekeeper Logic
             if (RaceType == "practice" && (clientPlatform == "WEBXR" || clientPlatform == "QUEST"))
             {
-                // PURE SIMULATION: Spawn a simulated car and grant browser input authority
-                NetworkObject simCar = grlSimulatedCarSpawn(_simCarPrefab, player);
-                _carMap[player] = simCar;
-                Debug.Log("[GameManager] Granted WebXR user a simulated car for practice.");
-
+                // PURE SIMULATION: Queue pooled simulated car activation for FixedUpdateNetwork()
+                _pendingSimCarAssignments.Enqueue(player);
+                Debug.Log($"[GameManager] Queued pooled simulated car assignment for {clientPlatform} player {player.PlayerId}.");
             }
             else if (RaceType == "live" && clientPlatform == "WEBXR")
             {
@@ -223,11 +288,10 @@ namespace Assets.Scripts.Managers
 
             // 3. Database Registration (Run for everyone who connects)
 
-            string raceId = "unknown"; // Default to unknown if not provided
-            // Read the Race Type passed down from the Orchestrator/Database
-            if (Runner.SessionInfo.Properties.TryGetValue("raceId", out var typeProp))
+            string raceId = ResolveRaceId();
+            if (string.IsNullOrEmpty(raceId))
             {
-                raceId = typeProp;
+                raceId = "unknown";
             }
 
             string mockUserId = System.Guid.NewGuid().ToString();
@@ -255,26 +319,40 @@ namespace Assets.Scripts.Managers
                 activeRoster.Add($"Player_{pRef.PlayerId}_{clientPlatform}");
             }
 
+            string resolvedRaceId = ResolveRaceId();
+
             // Serialize and Publish
             string rosterJson = Newtonsoft.Json.JsonConvert.SerializeObject(new
             {
-                race_id = Runner.SessionInfo.Name,
+                race_id = !string.IsNullOrEmpty(resolvedRaceId) ? resolvedRaceId : Runner.SessionInfo.Name,
+                room_name = Runner.SessionInfo.Name,
                 contestants = activeRoster,
                 timestamp = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds()
             });
 
             string topic = $"race/{Runner.SessionInfo.Name}/roster";
             M2MqttUnityClientNetwork.Instance.client.Publish(topic, System.Text.Encoding.UTF8.GetBytes(rosterJson));
-            Debug.Log($"[GameManager] Broadcasted updated roster: {activeRoster.Count} contestants.");
+            Debug.Log($"[GameManager] Broadcasted updated roster: {activeRoster.Count} contestants | room_name={Runner.SessionInfo.Name} | race_id={(string.IsNullOrEmpty(resolvedRaceId) ? "(pending)" : resolvedRaceId)}");
         }
 
         void INetworkRunnerCallbacks.OnPlayerLeft(NetworkRunner runner, PlayerRef player)
         {
+            _pendingSimCarReleases.Enqueue(player);
+
             if (runner.TryGetPlayerObject(player, out NetworkObject character))
             {
-                runner.Despawn(character);
+                // Never Despawn a baked pooled vehicle Scene Object; only Despawn dynamically spawned avatars.
+                if (character.GetComponent<CarState>() == null)
+                {
+                    runner.Despawn(character);
+                }
+                else
+                {
+                    runner.SetPlayerObject(player, null);
+                }
+
                 _playerMap.Remove(player);
-                Log.Info($"[GameManager] Despawn for Player: {player}");
+                Log.Info($"[GameManager] Cleaned up PlayerObject for Player: {player}");
 
                 // TODO: Optionally trigger an API call here to update contestant status to 'DNF' or 'LEFT'
             }
@@ -289,8 +367,114 @@ namespace Assets.Scripts.Managers
         #endregion
 
         #region Helper & Spawning Methods
+        private void ResolveBakedVehiclePool()
+        {
+            if (_trackPlatform == null)
+            {
+                _trackPlatform = FindInLoadedScenes("RaceTrackShell1");
+            }
+
+            if (_trackPlatform != null)
+            {
+                if (_trackDefinitionManager == null)
+                {
+                    _trackDefinitionManager = _trackPlatform.GetComponent<TrackDefinitionManager>();
+                }
+
+                Transform poolRoot = _trackPlatform.transform.Find("BakedVehiclePool");
+                if (poolRoot != null)
+                {
+                    if (_bakedLiveCar == null)
+                    {
+                        Transform liveTf = poolRoot.Find("LiveCar_0");
+                        if (liveTf != null) _bakedLiveCar = liveTf.GetComponent<NetworkObject>();
+                    }
+
+                    if (_bakedGhostCar == null)
+                    {
+                        Transform ghostTf = poolRoot.Find("GhostCar_0");
+                        if (ghostTf != null) _bakedGhostCar = ghostTf.GetComponent<NetworkObject>();
+                    }
+
+                    if (_bakedSimCars == null)
+                    {
+                        _bakedSimCars = new List<NetworkObject>();
+                    }
+
+                    if (_bakedSimCars.Count == 0)
+                    {
+                        for (int i = 0; i < poolRoot.childCount; i++)
+                        {
+                            Transform child = poolRoot.GetChild(i);
+                            if (child.name.StartsWith("SimCar_", StringComparison.OrdinalIgnoreCase))
+                            {
+                                var netObj = child.GetComponent<NetworkObject>();
+                                if (netObj != null)
+                                {
+                                    _bakedSimCars.Add(netObj);
+                                }
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    Debug.LogWarning("[GameManager] RaceTrackShell1 found, but child 'BakedVehiclePool' is missing.");
+                }
+            }
+
+            if (_masterTelemetrySubscriber == null)
+            {
+                GameObject telemetryGo = FindInLoadedScenes("MasterTelemetryProvider");
+                if (telemetryGo != null)
+                {
+                    _masterTelemetrySubscriber = telemetryGo.GetComponent<MasterTelemetrySubscriber>();
+                }
+            }
+        }
+
+        private GameObject FindInLoadedScenes(string objectName)
+        {
+            // 1. Prefer the runner/GameManager's own Unity scene first (important for Multi-Peer)
+            if (gameObject.scene.IsValid() && gameObject.scene.isLoaded)
+            {
+                GameObject inOwnScene = FindInScene(gameObject.scene, objectName);
+                if (inOwnScene != null) return inOwnScene;
+            }
+
+            // 2. Fallback across all loaded scenes (e.g. Server_Runner in DontDestroyOnLoad + additive GRLGame)
+            int sceneCount = UnityEngine.SceneManagement.SceneManager.sceneCount;
+            for (int s = 0; s < sceneCount; s++)
+            {
+                var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(s);
+                if (!scene.isLoaded || scene == gameObject.scene) continue;
+
+                GameObject found = FindInScene(scene, objectName);
+                if (found != null) return found;
+            }
+            return null;
+        }
+
+        private static GameObject FindInScene(UnityEngine.SceneManagement.Scene scene, string objectName)
+        {
+            foreach (var rootObj in scene.GetRootGameObjects())
+            {
+                if (rootObj.name == objectName) return rootObj;
+
+                Transform[] transforms = rootObj.GetComponentsInChildren<Transform>(true);
+                foreach (Transform t in transforms)
+                {
+                    if (t.name == objectName) return t.gameObject;
+                }
+            }
+            return null;
+        }
+
         private TrackDefinitionManager GetTrackDefinitionManager(int level)
         {
+            ResolveBakedVehiclePool();
+            if (_trackDefinitionManager != null) return _trackDefinitionManager;
+
             var tpc = GameObject.Find("TrackPlatformContainer");
             if (tpc == null) return null;
 
@@ -309,76 +493,214 @@ namespace Assets.Scripts.Managers
 
         private NetworkObject grlGhostCarSpawn(NetworkObject _objPrefab)
         {
-            return Runner.Spawn(_objPrefab, Vector3.zero, Quaternion.identity, inputAuthority: PlayerRef.None, InitializeCarBeforeSpawn);
+            ResolveBakedVehiclePool();
+            if (_bakedGhostCar == null)
+            {
+                Debug.LogError("[GameManager] Baked GhostCar_0 not found under RaceTrackShell1/BakedVehiclePool.");
+                return null;
+            }
+
+            string assignedVid = string.IsNullOrEmpty(Vid) ? "grlghostracer1" : Vid;
+            ActivatePooledCar(_bakedGhostCar, PlayerRef.None, assignedVid, isSimulated: false);
+            return _bakedGhostCar;
         }
 
         private NetworkObject grlLiveCarSpawn(NetworkObject _objPrefab)
         {
-            return Runner.Spawn(_objPrefab, Vector3.zero, Quaternion.identity, inputAuthority: PlayerRef.None, InitializeCarBeforeSpawn);
+            ResolveBakedVehiclePool();
+            if (_bakedLiveCar == null)
+            {
+                Debug.LogError("[GameManager] Baked LiveCar_0 not found under RaceTrackShell1/BakedVehiclePool.");
+                return null;
+            }
+
+            string assignedVid = string.IsNullOrEmpty(Vid) ? "grlracer1" : Vid;
+            ActivatePooledCar(_bakedLiveCar, PlayerRef.None, assignedVid, isSimulated: false);
+            return _bakedLiveCar;
         }
 
         private NetworkObject grlSimulatedCarSpawn(NetworkObject _objPrefab, PlayerRef player)
         {
-            return Runner.Spawn(_objPrefab, Vector3.zero, Quaternion.identity, inputAuthority: player, InitializeSimulatedCarBeforeSpawn);
-        }
-
-        private void InitializeCarBeforeSpawn(NetworkRunner runner, NetworkObject obj)
-        {
-            var objCarDataNetwork = obj.GetComponent<CarDataNetwork>();
-            if (objCarDataNetwork != null)
+            ResolveBakedVehiclePool();
+            NetworkObject availableSimCar = GetFirstInactiveSimCar();
+            if (availableSimCar == null)
             {
-                objCarDataNetwork.LevelId = TrackLevelId;
-                objCarDataNetwork.ColorId = 1;
-                objCarDataNetwork.Vid = Vid;
+                Debug.LogError("[GameManager] No inactive baked SimCar available under RaceTrackShell1/BakedVehiclePool.");
+                return null;
             }
 
+            string assignedVid = !string.IsNullOrEmpty(Vid)
+                ? Vid
+                : (player != PlayerRef.None ? $"sim_player_{player.PlayerId}" : availableSimCar.name.ToLower());
+
+            ActivatePooledCar(availableSimCar, player, assignedVid, isSimulated: true);
+
+            if (player != PlayerRef.None)
+            {
+                _carMap[player] = availableSimCar;
+                if (!_playerMap.ContainsKey(player))
+                {
+                    _playerMap[player] = availableSimCar;
+                }
+
+                if (Runner != null && !Runner.TryGetPlayerObject(player, out _))
+                {
+                    Runner.SetPlayerObject(player, availableSimCar);
+                }
+            }
+
+            return availableSimCar;
         }
 
-        private void InitializeSimulatedCarBeforeSpawn(NetworkRunner runner, NetworkObject obj)
+        private NetworkObject GetFirstInactiveSimCar()
         {
-            InitializeCarBeforeSpawn(runner, obj);
+            if (_bakedSimCars == null) return null;
 
-            var inputManager = obj.GetComponent<CarInputManagerLive>();
-            if (inputManager != null) inputManager.IsSimulated = true;
-
-            var localizer = obj.GetComponent<SimulatedCarLocalizer>();
-            if (localizer != null)
+            for (int i = 0; i < _bakedSimCars.Count; i++)
             {
-                var trackDefManager = runner.GetComponent<TrackDefinitionManager>();
+                NetworkObject candidate = _bakedSimCars[i];
+                if (candidate == null) continue;
 
-                // --- THE FIX: Convert NetworkArrays to standard Vector2[] ---
-
-                // 1. Copy Exterior Boundaries
-                if (!trackDefManager.ExteriorCoordinates.IsUnityNull() && trackDefManager.ExteriorCoordinates.Length > 0)
+                var state = candidate.GetComponent<CarState>();
+                if (state == null || !state.IsActive)
                 {
-                    Vector2[] extArray = new Vector2[trackDefManager.ExteriorCoordinates.Length];
-                    for (int i = 0; i < trackDefManager.ExteriorCoordinates.Length; i++)
-                    {
-                        extArray[i] = trackDefManager.ExteriorCoordinates[i];
-                    }
-                    localizer.OuterBoundary = extArray;
+                    return candidate;
+                }
+            }
+
+            return null;
+        }
+
+        private void ActivatePooledCar(NetworkObject carObj, PlayerRef inputAuthority, string vid, bool isSimulated)
+        {
+            if (carObj == null) return;
+
+            // Reset local transform inside BakedVehiclePool without reparenting or destroying
+            carObj.transform.localPosition = Vector3.zero;
+            carObj.transform.localRotation = Quaternion.identity;
+
+            if (inputAuthority != PlayerRef.None)
+            {
+                carObj.AssignInputAuthority(inputAuthority);
+            }
+            else if (carObj.InputAuthority != PlayerRef.None)
+            {
+                carObj.RemoveInputAuthority();
+            }
+
+            var objCarDataNetwork = carObj.GetComponent<CarDataNetwork>();
+            if (objCarDataNetwork != null)
+            {
+                objCarDataNetwork.ColorId = 1;
+            }
+
+            Vector2[] outerBoundary = null;
+            Vector2[] innerBoundary = null;
+            Vector2[] startLine = null;
+            if (isSimulated)
+            {
+                ExtractTrackBoundaries(out outerBoundary, out innerBoundary, out startLine);
+            }
+
+            var carState = carObj.GetComponent<CarState>();
+            if (carState != null)
+            {
+                carState.ConfigureAndActivate(
+                    trackLevelId: TrackLevelId,
+                    vid: vid,
+                    isSimulated: isSimulated,
+                    outerBoundary: outerBoundary,
+                    innerBoundary: innerBoundary,
+                    startLine: startLine
+                );
+            }
+            else
+            {
+                Debug.LogWarning($"[GameManager] CarState component missing on '{carObj.name}'; falling back to direct setup.");
+                if (objCarDataNetwork != null)
+                {
+                    objCarDataNetwork.LevelId = TrackLevelId;
+                    objCarDataNetwork.Vid = vid;
                 }
 
-                // 2. Copy Interior Boundaries
-                if (!trackDefManager.InteriorCoordinates.IsUnityNull() && trackDefManager.InteriorCoordinates.Length > 0)
+                var inputManager = carObj.GetComponent<CarInputManagerLive>();
+                if (inputManager != null) inputManager.IsSimulated = isSimulated;
+            }
+
+            // Guarantee telemetry registration with the scene's MasterTelemetrySubscriber (idempotent)
+            if (_masterTelemetrySubscriber != null && !string.IsNullOrEmpty(vid))
+            {
+                _masterTelemetrySubscriber.AddCar(vid, carObj.gameObject);
+            }
+
+            Debug.Log($"[GameManager] Activated pooled vehicle '{carObj.name}' (vid={vid}, sim={isSimulated}, inputAuth={inputAuthority}).");
+        }
+
+        public void DeactivatePooledCar(NetworkObject carObj)
+        {
+            if (carObj == null) return;
+
+            if (carObj.InputAuthority != PlayerRef.None)
+            {
+                carObj.RemoveInputAuthority();
+            }
+
+            var carState = carObj.GetComponent<CarState>();
+            if (carState != null)
+            {
+                carState.DeactivateCar();
+            }
+            else
+            {
+                var carData = carObj.GetComponent<CarDataNetwork>();
+                if (carData != null && _masterTelemetrySubscriber != null)
                 {
-                    Vector2[] intArray = new Vector2[trackDefManager.InteriorCoordinates.Length];
-                    for (int i = 0; i < trackDefManager.InteriorCoordinates.Length; i++)
-                    {
-                        intArray[i] = trackDefManager.InteriorCoordinates[i];
-                    }
-                    localizer.InnerBoundary = intArray;
+                    _masterTelemetrySubscriber.RemoveCar(carData.Vid);
                 }
 
-                // 3. Copy Start Line
-                if (!trackDefManager.StartlineCoordinates.IsUnityNull() && trackDefManager.StartlineCoordinates.Length > 0)
+                carObj.transform.localPosition = Vector3.zero;
+                carObj.transform.localRotation = Quaternion.identity;
+            }
+
+            Debug.Log($"[GameManager] Deactivated pooled vehicle '{carObj.name}' and returned it to BakedVehiclePool.");
+        }
+
+        private void ExtractTrackBoundaries(out Vector2[] outerBoundary, out Vector2[] innerBoundary, out Vector2[] startLine)
+        {
+            outerBoundary = null;
+            innerBoundary = null;
+            startLine = null;
+
+            TrackDefinitionManager trackDefManager = _trackDefinitionManager ?? GetTrackDefinitionManager(TrackLevelId);
+            if (trackDefManager == null) return;
+
+            int extCount = Mathf.Min(trackDefManager.ExteriorCoordinatesLength, trackDefManager.ExteriorCoordinates.Length);
+            if (extCount > 0)
+            {
+                outerBoundary = new Vector2[extCount];
+                for (int i = 0; i < extCount; i++)
                 {
-                    Vector2[] startArray = new Vector2[trackDefManager.StartlineCoordinates.Length];
-                    for (int i = 0; i < trackDefManager.StartlineCoordinates.Length; i++)
-                    {
-                        startArray[i] = trackDefManager.StartlineCoordinates[i];
-                    }
-                    localizer.StartLine = startArray;
+                    outerBoundary[i] = trackDefManager.ExteriorCoordinates[i];
+                }
+            }
+
+            int intCount = Mathf.Min(trackDefManager.InteriorCoordinatesLength, trackDefManager.InteriorCoordinates.Length);
+            if (intCount > 0)
+            {
+                innerBoundary = new Vector2[intCount];
+                for (int i = 0; i < intCount; i++)
+                {
+                    innerBoundary[i] = trackDefManager.InteriorCoordinates[i];
+                }
+            }
+
+            int startCount = Mathf.Min(trackDefManager.StartlineCoordinatesLength, trackDefManager.StartlineCoordinates.Length);
+            if (startCount > 0)
+            {
+                startLine = new Vector2[startCount];
+                for (int i = 0; i < startCount; i++)
+                {
+                    startLine[i] = trackDefManager.StartlineCoordinates[i];
                 }
             }
         }
@@ -488,7 +810,10 @@ namespace Assets.Scripts.Managers
 
         void INetworkRunnerCallbacks.OnSceneLoadDone(NetworkRunner runner)
         {
-
+            if (runner != null && runner.IsServer)
+            {
+                ResolveBakedVehiclePool();
+            }
         }
 
         void INetworkRunnerCallbacks.OnSceneLoadStart(NetworkRunner runner)

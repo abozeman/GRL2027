@@ -62,8 +62,21 @@ namespace Assets.GRL.Scripts.Managers
 
         public void AddCar(string vid, GameObject car)
         {
-            Debug.Log($"MasterTelemetrySubscriber Adding New VID {vid}");
-            cars.Add(vid, car);
+            if (string.IsNullOrEmpty(vid) || car == null) return;
+
+            cars ??= new Dictionary<string, GameObject>();
+            Debug.Log($"MasterTelemetrySubscriber Registering VID {vid} -> {car.name}");
+            cars[vid] = car;
+        }
+
+        public void RemoveCar(string vid)
+        {
+            if (string.IsNullOrEmpty(vid) || cars == null) return;
+
+            if (cars.Remove(vid))
+            {
+                Debug.Log($"MasterTelemetrySubscriber Removed VID {vid}");
+            }
         }
 
         private void handleLapUpdate(LapData lapData)
@@ -102,6 +115,8 @@ namespace Assets.GRL.Scripts.Managers
 
         protected void DecodeMessage(string topic, byte[] message)
         {
+            if (cars == null) return;
+
             string[] topicSegments = topic.Split('/');
             if (topicSegments.Length < 5) return;
 

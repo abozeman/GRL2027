@@ -127,34 +127,6 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
-    - target: {fileID: 735731717789510163, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
-      propertyPath: _raceStartLightAnimator
-      value: 
-      objectReference: {fileID: 1115922732579834422, guid: 56892ada572c8c74ab35fb6ac62977fd, type: 3}
-    - target: {fileID: 735731717789510163, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
-      propertyPath: _spectatorUIGlitchAnimator
-      value: 
-      objectReference: {fileID: 1115922732579834422, guid: 56892ada572c8c74ab35fb6ac62977fd, type: 3}
-    - target: {fileID: 735731717789510163, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
-      propertyPath: _acceptingContestantsMaterializationVFX
-      value: 
-      objectReference: {fileID: 2868216338370173421, guid: 83ad694f134ab954580473212156b35a, type: 3}
-    - target: {fileID: 2168714008141207826, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
-      propertyPath: IsTestMode
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 2168714008141207826, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
-      propertyPath: RaceLights
-      value: 
-      objectReference: {fileID: 6274241172190992784, guid: 56892ada572c8c74ab35fb6ac62977fd, type: 3}
-    - target: {fileID: 2168714008141207826, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
-      propertyPath: isTestMode
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 5243160247351971051, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
-      propertyPath: RestClientTrackGenerator
-      value: 
-      objectReference: {fileID: 990187200}
     - target: {fileID: 6700943458507327105, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
       propertyPath: Flags
       value: 2
@@ -163,25 +135,13 @@ PrefabInstance:
       propertyPath: SortKey
       value: 3451396124
       objectReference: {fileID: 0}
-    - target: {fileID: 6700943458507327105, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
-      propertyPath: 'NetworkedBehaviours.Array.data[3]'
-      value: 
-      objectReference: {fileID: 0}
     - target: {fileID: 6860906129467054461, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
       propertyPath: m_Name
       value: RaceTrackShell1
       objectReference: {fileID: 0}
-    - target: {fileID: 7330816345406173952, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
-      propertyPath: m_LocalScale.x
-      value: 0.3
-      objectReference: {fileID: 0}
-    - target: {fileID: 7330816345406173952, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
-      propertyPath: m_LocalScale.y
-      value: 0.3
-      objectReference: {fileID: 0}
-    - target: {fileID: 7330816345406173952, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
-      propertyPath: m_LocalScale.z
-      value: 0.3
+    - target: {fileID: 6974043118951265768, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
+      propertyPath: SortKey
+      value: 1201275770
       objectReference: {fileID: 0}
     - target: {fileID: 7330816345406173952, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
       propertyPath: m_LocalPosition.x
@@ -201,15 +161,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7330816345406173952, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
       propertyPath: m_LocalRotation.x
-      value: -0
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7330816345406173952, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
       propertyPath: m_LocalRotation.y
-      value: -0
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7330816345406173952, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
       propertyPath: m_LocalRotation.z
-      value: -0
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7330816345406173952, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
@@ -223,26 +183,47 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 7330816345406173952, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
-      propertyPath: m_ConstrainProportionsScale
-      value: 1
+    - target: {fileID: 8006450561601005797, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
+      propertyPath: SortKey
+      value: 3062278513
+      objectReference: {fileID: 0}
+    - target: {fileID: 8006450561601005809, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
+      propertyPath: SortKey
+      value: 1230835685
+      objectReference: {fileID: 0}
+    - target: {fileID: 8006450561601007371, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
+      propertyPath: SortKey
+      value: 357540178
+      objectReference: {fileID: 0}
+    - target: {fileID: 8006450561601007383, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
+      propertyPath: SortKey
+      value: 2821064646
+      objectReference: {fileID: 0}
+    - target: {fileID: 8006450561601007389, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
+      propertyPath: SortKey
+      value: 4052826880
+      objectReference: {fileID: 0}
+    - target: {fileID: 8006450561601007395, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
+      propertyPath: SortKey
+      value: 989621818
+      objectReference: {fileID: 0}
+    - target: {fileID: 8006450561601007401, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
+      propertyPath: SortKey
+      value: 2221384052
+      objectReference: {fileID: 0}
+    - target: {fileID: 8006450561601007413, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
+      propertyPath: SortKey
+      value: 389941224
+      objectReference: {fileID: 0}
+    - target: {fileID: 8006450561601007439, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
+      propertyPath: SortKey
+      value: 954510
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
---- !u!114 &990187200 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 1713498056521086458, guid: 3702471ba3292e447ac28ed732341de2, type: 3}
-  m_PrefabInstance: {fileID: 990187199}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a2c45f66684953e4096e52ccab63c845, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::RestClient.Scripts.Clients.RestClientTrackAPI
 --- !u!1001 &780406800604189458
 PrefabInstance:
   m_ObjectHideFlags: 0

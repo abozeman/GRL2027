@@ -11,6 +11,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/GRLLobby.unity
     guid: ae1bb6a811869bf45ad6c44808d1c882
+  - enabled: 1
+    path: Assets/Scenes/PrefabBuilder.unity
+    guid: deb76a027bf4d304a8c3454ddefb50c4
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 670a02f41ed70d54b8dfdb5d2418ae0f, type: 3}
     com.unity.xr.arfoundation.simulation_settings: {fileID: 11400000, guid: 17901c78fe1c54a45aa3308140d4c609, type: 2}

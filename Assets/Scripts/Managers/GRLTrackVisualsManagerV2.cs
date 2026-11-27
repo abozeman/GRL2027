@@ -26,6 +26,11 @@ namespace Assets.Scripts.Managers
 
         public TrackDefinition m_trackDefinition { get; set; }
         private TrackDefinitionManager _trackDefinitionManager;
+        private Coroutine _renderCoroutine;
+
+        [Header("Track Dimensions")]
+        public float tapeWidthMeters = 0.0508f; // 5.1 cm / 2 inches
+        public Vector2 trackSurfaceSizeMeters = new Vector2(3.67f, 4.27f);
 
         [Header("Playables Track Draw")]
         [SerializeField] private TrackDrawPlayableController trackDrawController;
@@ -35,107 +40,187 @@ namespace Assets.Scripts.Managers
         {
             if (!Runner.IsServer)
             {
-                _trackDefinitionManager = transform.GetComponent<TrackDefinitionManager>();
+                _trackDefinitionManager = GetComponent<TrackDefinitionManager>();
+                if (_trackDefinitionManager == null)
+                {
+                    Debug.LogError("[GRLTrackVisualsManagerV2] TrackDefinitionManager component is missing on RaceTrackShell.");
+                    return;
+                }
+
                 _trackDefinitionManager.RegisterTrackDefinitionReadyListener(this);
 
                 trackIsRendered = false;
+                _renderCoroutine = null;
 
-                // Instantiate containers immediately
-                m_TrackSurface = Instantiate(TrackSurface, transform);
-                m_TrackExterior = Instantiate(TrackExterior, m_TrackSurface.transform);
-                m_TrackInterior = Instantiate(TrackInterior, m_TrackSurface.transform);
-                m_TrackStartline = Instantiate(TrackStartline, m_TrackSurface.transform);
+                EnsureTrackVisualContainers();
 
-                // LATE-JOINER CATCH: Use our new highly reliable NetworkBool![cite: 2]
+                // LATE-JOINER CATCH: Use our reliable NetworkBool without blocking coroutines
                 if (_trackDefinitionManager.IsTrackLoaded)
                 {
                     m_trackDefinition = _trackDefinitionManager.GetTrackDefinition();
                     if (m_trackDefinition != null)
                     {
-                        StartCoroutine(RenderTrackCoroutine(m_trackDefinition, transform.localScale));
+                        _renderCoroutine = StartCoroutine(RenderTrackCoroutine(m_trackDefinition));
                     }
                 }
             }
         }
 
-        // ACTIVE CLIENT CATCH: Called by TrackDefinitionManager when IsTrackLoaded flips to true mid-session[cite: 2]
+        private void EnsureTrackVisualContainers()
+        {
+            Transform visualsRoot = transform.Find("TrackVisualsRoot");
+            Transform containerParent = visualsRoot != null ? visualsRoot : transform;
+
+            if (m_TrackSurface == null)
+            {
+                Transform existingSurface = visualsRoot != null ? visualsRoot.Find("TrackSurface") : null;
+                if (existingSurface != null)
+                {
+                    m_TrackSurface = existingSurface.gameObject;
+                }
+                else if (TrackSurface != null)
+                {
+                    m_TrackSurface = Instantiate(TrackSurface, containerParent);
+                }
+            }
+
+            if (m_TrackSurface != null)
+            {
+                m_TrackSurface.transform.localPosition = new Vector3(0f, -0.005f, 0f);
+                m_TrackSurface.transform.localRotation = Quaternion.identity;
+                m_TrackSurface.transform.localScale = new Vector3(trackSurfaceSizeMeters.x, 0.01f, trackSurfaceSizeMeters.y);
+            }
+
+            m_TrackExterior = EnsureLineContainer(m_TrackExterior, visualsRoot, "TrackExterior", TrackExterior, containerParent, 0.003f);
+            m_TrackInterior = EnsureLineContainer(m_TrackInterior, visualsRoot, "TrackInterior", TrackInterior, containerParent, 0.003f);
+            m_TrackStartline = EnsureLineContainer(m_TrackStartline, visualsRoot, "TrackStartline", TrackStartline, containerParent, 0.005f);
+        }
+
+        private GameObject EnsureLineContainer(
+            GameObject currentInstance,
+            Transform visualsRoot,
+            string childName,
+            GameObject prefab,
+            Transform parent,
+            float localY)
+        {
+            if (currentInstance == null)
+            {
+                Transform existing = visualsRoot != null ? visualsRoot.Find(childName) : null;
+                if (existing != null)
+                {
+                    currentInstance = existing.gameObject;
+                }
+                else if (prefab != null)
+                {
+                    currentInstance = Instantiate(prefab, parent);
+                }
+            }
+
+            if (currentInstance != null)
+            {
+                currentInstance.transform.localPosition = new Vector3(0f, localY, 0f);
+                currentInstance.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                currentInstance.transform.localScale = Vector3.one;
+            }
+
+            return currentInstance;
+        }
+
+        // ACTIVE CLIENT CATCH: Called by TrackDefinitionManager when IsTrackLoaded flips to true mid-session
         void ITrackDefinitionManager.OnTrackDefinitionReady(int trackLevelId)
         {
-            if (trackIsRendered) return;
+            if (trackIsRendered || _renderCoroutine != null || _trackDefinitionManager == null) return;
 
             m_trackDefinition = _trackDefinitionManager.GetTrackDefinition();
             if (m_trackDefinition != null)
             {
-                StartCoroutine(RenderTrackCoroutine(m_trackDefinition, transform.localScale));
+                _renderCoroutine = StartCoroutine(RenderTrackCoroutine(m_trackDefinition));
             }
         }
 
-        private IEnumerator RenderTrackCoroutine(TrackDefinition trackDefinition, Vector3 scale)
+        private IEnumerator RenderTrackCoroutine(TrackDefinition trackDefinition)
         {
-            // Wait until instantiated objects and LineRenderers are valid[cite: 2]
-            yield return new WaitUntil(() => m_TrackExterior != null && m_TrackExterior.GetComponent<LineRenderer>() != null
-                                          && m_TrackInterior != null && m_TrackInterior.GetComponent<LineRenderer>() != null
-                                          && m_TrackStartline != null && m_TrackStartline.GetComponent<LineRenderer>() != null);
+            if (trackDefinition == null)
+            {
+                _renderCoroutine = null;
+                yield break;
+            }
 
-            if (trackDefinition == null) yield break;
+            EnsureTrackVisualContainers();
+
+            m_exteriorLineRenderer = m_TrackExterior != null ? m_TrackExterior.GetComponent<LineRenderer>() : null;
+            m_interiorLineRenderer = m_TrackInterior != null ? m_TrackInterior.GetComponent<LineRenderer>() : null;
+            m_startLineRenderer = m_TrackStartline != null ? m_TrackStartline.GetComponent<LineRenderer>() : null;
+
+            if (m_exteriorLineRenderer == null || m_interiorLineRenderer == null || m_startLineRenderer == null)
+            {
+                Debug.LogWarning("[GRLTrackVisualsManagerV2] Missing LineRenderer on one or more track visual objects; aborting render.");
+                _renderCoroutine = null;
+                yield break;
+            }
 
             // 1. Exterior LineRenderer
             if (trackDefinition.OuterBoundary != null && trackDefinition.OuterBoundary.Length > 0)
             {
-                m_exteriorLineRenderer = m_TrackExterior.GetComponent<LineRenderer>();
-                m_exteriorLineRenderer.startWidth = .05f;
-                m_exteriorLineRenderer.endWidth = .05f;
-                m_exteriorLineRenderer.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                ConfigureLineRenderer(m_exteriorLineRenderer, loop: true);
                 m_exteriorLineRenderer.positionCount = trackDefinition.OuterBoundary.Length;
 
                 for (var i = 0; i < trackDefinition.OuterBoundary.Length; i++)
                 {
                     Vector2 point = trackDefinition.OuterBoundary[i];
-                    m_exteriorLineRenderer.SetPosition(i, new Vector3(point.x * scale.x, point.y * scale.y, 0f));
+                    m_exteriorLineRenderer.SetPosition(i, new Vector3(point.x, point.y, 0f));
                 }
             }
 
             // 2. Interior LineRenderer
             if (trackDefinition.InnerBoundary != null && trackDefinition.InnerBoundary.Length > 0)
             {
-                m_interiorLineRenderer = m_TrackInterior.GetComponent<LineRenderer>();
-                m_interiorLineRenderer.startWidth = .05f;
-                m_interiorLineRenderer.endWidth = .05f;
-                m_interiorLineRenderer.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                ConfigureLineRenderer(m_interiorLineRenderer, loop: true);
                 m_interiorLineRenderer.positionCount = trackDefinition.InnerBoundary.Length;
 
                 for (var i = 0; i < trackDefinition.InnerBoundary.Length; i++)
                 {
                     Vector2 point = trackDefinition.InnerBoundary[i];
-                    m_interiorLineRenderer.SetPosition(i, new Vector3(point.x * scale.x, point.y * scale.y, 0f));
+                    m_interiorLineRenderer.SetPosition(i, new Vector3(point.x, point.y, 0f));
                 }
             }
 
             // 3. Startline LineRenderer
-            if (trackDefinition.StartLine == null || trackDefinition.StartLine.Length == 0)
+            if (trackDefinition.StartLine == null || trackDefinition.StartLine.Length < 2)
             {
                 m_TrackStartline.SetActive(false);
             }
             else
             {
                 m_TrackStartline.SetActive(true);
-                m_startLineRenderer = m_TrackStartline.GetComponent<LineRenderer>();
-                m_startLineRenderer.startWidth = .05f;
-                m_startLineRenderer.endWidth = .05f;
-                m_startLineRenderer.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                ConfigureLineRenderer(m_startLineRenderer, loop: trackDefinition.StartLine.Length >= 4);
                 m_startLineRenderer.positionCount = trackDefinition.StartLine.Length;
 
                 for (var i = 0; i < trackDefinition.StartLine.Length; i++)
                 {
                     Vector2 point = trackDefinition.StartLine[i];
-                    m_startLineRenderer.SetPosition(i, new Vector3(point.x * scale.x, point.y * scale.y, 0f));
+                    m_startLineRenderer.SetPosition(i, new Vector3(point.x, point.y, 0f));
                 }
             }
 
             trackIsRendered = true;
+            _renderCoroutine = null;
             Debug.Log("[GRLTrackVisualsManagerV2] Track successfully rendered on Client.");
 
-            TriggerTrackDrawPlayable(); 
+            TriggerTrackDrawPlayable();
+            yield break;
+        }
+
+        private void ConfigureLineRenderer(LineRenderer lineRenderer, bool loop)
+        {
+            lineRenderer.useWorldSpace = false;
+            lineRenderer.alignment = LineAlignment.TransformZ;
+            lineRenderer.textureMode = LineTextureMode.Stretch;
+            lineRenderer.startWidth = tapeWidthMeters;
+            lineRenderer.endWidth = tapeWidthMeters;
+            lineRenderer.loop = loop;
+            lineRenderer.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
         }
 
         private void TriggerTrackDrawPlayable()

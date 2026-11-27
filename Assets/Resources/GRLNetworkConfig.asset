@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9c9b54eca73e1c249ad354885342a357, type: 3}
+  m_Name: GRLNetworkConfig
+  m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.Config.GRLNetworkConfig
+  serverHost: 192.168.2.50
+  apiScheme: http
+  apiHostOverride: 
+  apiPort: 8001
+  apiBaseUrlOverride: 
+  createRacePath: api/races/create
+  updateRaceStatePath: api/races/update_state
+  deleteRacePath: api/races/delete
+  orchestratorBaseUrlOverride: 
+  orchestratorStartPath: api/races/{race_id}/start_orchestrator
+  orchestratorStopPath: api/races/{race_id}/stop_orchestrator
+  mqttHostOverride: 
+  mqttPort: 1883
+  mqttEncrypted: 0

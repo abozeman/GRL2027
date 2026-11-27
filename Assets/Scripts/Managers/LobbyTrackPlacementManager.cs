@@ -18,6 +18,7 @@ public class LobbyTrackPlacementManager : MonoBehaviour
     [Header("MRUK & Preview Setup")]
     public GameObject trackPreviewPrefab;
     public MRUKAnchor.SceneLabels validLabels = MRUKAnchor.SceneLabels.TABLE | MRUKAnchor.SceneLabels.FLOOR;
+    [Tooltip("Clearance buffer in meters (0.05 = 5 cm)")]
     public float surfaceClearanceDistance = 0.05f;
 
     [Tooltip("Candidate scale multipliers tested from largest to smallest per anchor (e.g., 1.0 = 100%, 0.1 = 10%)")]
@@ -29,11 +30,13 @@ public class LobbyTrackPlacementManager : MonoBehaviour
     [Tooltip("Maximum angle (degrees) off-center to be considered 'in view'")]
     public float maxFieldOfViewAngle = 75f;
 
-    [Header("Lobby Camera Framing")]
+    [Header("Lobby Camera & UI Layout")]
     public bool autoFrameSpotsInLobby = true;
+    public LobbyCameraAndUIPositioner cameraAndUIPositioner;
 
     private List<GameObject> _spawnedPreviews = new List<GameObject>();
     private List<Transform> _candidateAnchors = new List<Transform>();
+    private List<float> _candidateScales = new List<float>();
     private List<string> _spotLabels = new List<string>();
     private int _selectedIndex = -1;
 
@@ -44,7 +47,7 @@ public class LobbyTrackPlacementManager : MonoBehaviour
     {
         public MRUKAnchor Anchor;
         public Vector3 SurfacePos;
-        public Vector3 Normal;
+        public Quaternion SpotRotation;
         public float ChosenScale;
         public float Area;
         public float DistanceToUser;
@@ -68,6 +71,52 @@ public class LobbyTrackPlacementManager : MonoBehaviour
         return _spotLabels.ToArray();
     }
 
+    private bool FootprintFitsClearance(
+        MRUKRoom room,
+        Vector3 basePos,
+        Quaternion rotation,
+        Vector3 surfaceNormal,
+        float halfWidth,
+        float halfDepth,
+        float centerOffset,
+        float clearance)
+    {
+        // 9 points across the footprint: 4 corners, 4 edge midpoints, and center
+        Vector2[] localOffsets2D = new Vector2[]
+        {
+            new Vector2(-halfWidth, -halfDepth),
+            new Vector2( halfWidth, -halfDepth),
+            new Vector2(-halfWidth,  halfDepth),
+            new Vector2( halfWidth,  halfDepth),
+            new Vector2(0f,        -halfDepth),
+            new Vector2(0f,         halfDepth),
+            new Vector2(-halfWidth, 0f),
+            new Vector2( halfWidth, 0f),
+            Vector2.zero
+        };
+
+        foreach (Vector2 pt2D in localOffsets2D)
+        {
+            Vector3 worldPoint = basePos + (rotation * new Vector3(pt2D.x, 0f, pt2D.y));
+            Vector3 elevatedPoint = worldPoint + surfaceNormal * Mathf.Max(centerOffset, 0.01f);
+
+            if (!room.IsPositionInRoom(worldPoint, testVerticalBounds: true))
+                return false;
+
+            // Reject if inside or within `clearance` (5 cm) of any scene volume (furniture/obstacles)
+            if (room.IsPositionInSceneVolume(worldPoint, testVerticalBounds: false, distanceBuffer: clearance))
+                return false;
+
+            if (room.IsPositionInSceneVolume(elevatedPoint, testVerticalBounds: false, distanceBuffer: clearance))
+                return false;
+
+            if (room.Raycast(new Ray(worldPoint + surfaceNormal * 0.01f, surfaceNormal), clearance, out _))
+                return false;
+        }
+
+        return true;
+    }
+
     public void PopulateValidTrackSpots(MRUKRoom room)
     {
         ClearPreviews();
@@ -87,7 +136,7 @@ public class LobbyTrackPlacementManager : MonoBehaviour
 
         float[] scalesToTry = (candidateScales != null && candidateScales.Length > 0)
             ? candidateScales.OrderByDescending(s => s).ToArray()
-            : new float[] { 0.25f, 0.15f, 0.10f };
+            : new float[] { 1.0f, 0.75f, 0.5f, 0.35f, 0.25f, 0.15f, 0.10f };
 
         var prefabBounds = Utilities.GetPrefabBounds(trackPreviewPrefab);
         float rawMinY = prefabBounds?.min.y ?? 0.0f;
@@ -99,7 +148,6 @@ public class LobbyTrackPlacementManager : MonoBehaviour
         Transform headset = Camera.main != null ? Camera.main.transform : transform;
         List<TrackSpotCandidate> validCandidates = new List<TrackSpotCandidate>();
 
-        // 1. ITERATE ANCHOR BY ANCHOR AND FIND LARGEST SCALE THAT FITS EACH ONE
         foreach (MRUKAnchor anchor in room.Anchors)
         {
             if (!filter.PassesFilter(anchor.Label)) continue;
@@ -118,19 +166,34 @@ public class LobbyTrackPlacementManager : MonoBehaviour
                 continue;
             }
 
+            Vector3 flatForward = Vector3.ProjectOnPlane(anchor.transform.forward, Vector3.up);
+            if (flatForward.sqrMagnitude < 0.0001f)
+                flatForward = Vector3.forward;
+            Quaternion spotRotation = Quaternion.LookRotation(flatForward.normalized, Vector3.up);
+
             float distance = Vector3.Distance(headset.position, anchorSurfacePos);
 
             foreach (float scale in scalesToTry)
             {
                 float scaledBaseOffset = -rawMinY * scale;
-                float scaledCenterOffset = rawCenterY * scale;
+                float scaledCenterOffset = Mathf.Abs(rawCenterY * scale);
+                float halfWidth = (rawWidth * scale) * 0.5f;
+                float halfDepth = (rawDepth * scale) * 0.5f;
 
                 Vector3 spawnPosition = anchorSurfacePos + surfaceNormal * scaledBaseOffset;
-                Vector3 center = spawnPosition + surfaceNormal * scaledCenterOffset;
 
-                if (!room.IsPositionInRoom(center)) continue;
-                if (room.IsPositionInSceneVolume(center)) continue;
-                if (room.Raycast(new Ray(anchorSurfacePos + surfaceNormal * 0.01f, surfaceNormal), surfaceClearanceDistance, out _)) continue;
+                if (!FootprintFitsClearance(
+                    room,
+                    spawnPosition,
+                    spotRotation,
+                    surfaceNormal,
+                    halfWidth,
+                    halfDepth,
+                    scaledCenterOffset,
+                    surfaceClearanceDistance))
+                {
+                    continue;
+                }
 
                 float fittedArea = (rawWidth * scale) * (rawDepth * scale);
 
@@ -138,47 +201,34 @@ public class LobbyTrackPlacementManager : MonoBehaviour
                 {
                     Anchor = anchor,
                     SurfacePos = spawnPosition,
-                    Normal = surfaceNormal,
+                    SpotRotation = spotRotation,
                     ChosenScale = scale,
                     Area = fittedArea,
                     DistanceToUser = distance
                 });
 
+                // First (largest) scale that clears the anchor's footprint and 5 cm buffer wins for this anchor
                 break;
             }
         }
 
         if (validCandidates.Count == 0) return;
 
-        // 2. SORT THE PER-ANCHOR WINNERS
         validCandidates = SortCandidates(validCandidates);
 
-        // 3. SPAWN PREVIEWS FLAT ON THE HORIZONTAL PLANE WITH EACH CANDIDATE'S CHOSEN SCALE
         for (int i = 0; i < validCandidates.Count; i++)
         {
             var candidate = validCandidates[i];
 
-            Vector3 flatForward = Vector3.ProjectOnPlane(candidate.Anchor.transform.forward, Vector3.up);
-            if (flatForward.sqrMagnitude < 0.0001f)
-            {
-                flatForward = Vector3.ProjectOnPlane(candidate.Anchor.transform.up, Vector3.up);
-            }
-            if (flatForward.sqrMagnitude < 0.0001f)
-            {
-                flatForward = Vector3.forward;
-            }
-
-            Quaternion spotRotation = Quaternion.LookRotation(flatForward.normalized, Vector3.up);
-
             GameObject anchorTarget = new GameObject($"TrackAnchorSpot_{candidate.Anchor.Label}_{i}_{candidate.ChosenScale:0.##}x");
             anchorTarget.transform.position = candidate.SurfacePos;
-            anchorTarget.transform.rotation = spotRotation;
+            anchorTarget.transform.rotation = candidate.SpotRotation;
             if (container != null)
             {
                 anchorTarget.transform.SetParent(container, true);
             }
 
-            GameObject previewObj = Instantiate(trackPreviewPrefab, candidate.SurfacePos, spotRotation);
+            GameObject previewObj = Instantiate(trackPreviewPrefab, candidate.SurfacePos, candidate.SpotRotation);
             previewObj.transform.localScale = Vector3.one * candidate.ChosenScale;
             if (container != null)
             {
@@ -195,6 +245,7 @@ public class LobbyTrackPlacementManager : MonoBehaviour
 
             _candidateAnchors.Add(anchorTarget.transform);
             _spawnedPreviews.Add(previewObj);
+            _candidateScales.Add(candidate.ChosenScale);
             _spotLabels.Add(shortLabel);
         }
 
@@ -202,7 +253,10 @@ public class LobbyTrackPlacementManager : MonoBehaviour
 
         if (autoFrameSpotsInLobby)
         {
-            FrameAllSpotsInLobby();
+            if (cameraAndUIPositioner != null)
+                cameraAndUIPositioner.ApplyPostRoomLoadLayout();
+            else
+                FrameAllSpotsInLobby();
         }
     }
 
@@ -296,7 +350,8 @@ public class LobbyTrackPlacementManager : MonoBehaviour
 
         if (LocalXRPersistence.Instance != null)
         {
-            LocalXRPersistence.Instance.SetTargetTrackAnchor(_candidateAnchors[_selectedIndex]);
+            float chosenScale = (index >= 0 && index < _candidateScales.Count) ? _candidateScales[index] : 1f;
+            LocalXRPersistence.Instance.SetTargetTrackAnchor(_candidateAnchors[_selectedIndex], chosenScale);
         }
 
         OnPlacementSpotSelected?.Invoke();
@@ -338,6 +393,7 @@ public class LobbyTrackPlacementManager : MonoBehaviour
 
         _spawnedPreviews.Clear();
         _candidateAnchors.Clear();
+        _candidateScales.Clear();
         _spotLabels.Clear();
         _selectedIndex = -1;
     }

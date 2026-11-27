@@ -8,6 +8,7 @@ public class LocalXRPersistence : MonoBehaviour
 
     [Header("Selected Anchor & Target Track")]
     public Transform selectedTrackAnchor;
+    public float selectedPreviewScale = 1.0f;
     public string trackGameObjectName = "RaceTrackShell1";
 
     [Header("Preview Container (Outside MRUK Hierarchy)")]
@@ -83,9 +84,10 @@ public class LocalXRPersistence : MonoBehaviour
         }
     }
 
-    public void SetTargetTrackAnchor(Transform anchorTransform)
+    public void SetTargetTrackAnchor(Transform anchorTransform, float previewScale = 1.0f)
     {
         selectedTrackAnchor = anchorTransform;
+        selectedPreviewScale = Mathf.Max(0.01f, previewScale);
     }
 
     // Kept for compatibility if called, but avoids reparenting MRUKRoom while MRUKAnchor.Update runs
@@ -146,6 +148,7 @@ public class LocalXRPersistence : MonoBehaviour
         }
 
         Transform networkedTrack = trackObject.transform;
+        networkedTrack.localScale = Vector3.one * selectedPreviewScale;
 
         float rotationOffset = networkedTrack.eulerAngles.y - selectedTrackAnchor.eulerAngles.y;
         transform.RotateAround(selectedTrackAnchor.position, Vector3.up, rotationOffset);

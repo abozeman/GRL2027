@@ -31,25 +31,12 @@ public class SimulatedCarSpawnManager : NetworkBehaviour
             _levelId = Object.GetComponent<CarDataNetwork>().LevelId;
             _colorId = Object.GetComponent<CarDataNetwork>().ColorId;
             _vid = Object.GetComponent<CarDataNetwork>().Vid;
-
-            transform.localScale = new Vector3(0.06f, 0.06f, 0.06f);
-
-            //find the MasterTelemetry Subscriber and register the car with it
-            string subscriber = $"MasterTelemetryProvider";
-            _masterTelemetrySubsciber = FindInRunnerScene(subscriber);
-            _masterTelemetrySubsciber.GetComponent<MasterTelemetrySubscriber>().AddCar(_vid, transform.gameObject);
+            // Telemetry registration now happens in GameManager when CarState is activated.
         }
         else
         {
             GetComponent<CarInputManagerLive>().enabled = false;
             GetComponent<PlayerInputProvider>().enabled = true;
-
-
-            //Find the Track in this Session and attach the car to it
-            string objFind = $"RaceTrackShell1";
-            _trackPlatform = FindInRunnerScene(objFind);
-            transform.SetParent(_trackPlatform.transform);
-            transform.localScale = new Vector3(0.06f, 0.06f, 0.06f);
         }
     }
 

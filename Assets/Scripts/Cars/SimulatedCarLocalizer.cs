@@ -25,6 +25,7 @@ namespace Assets.Scripts.Cars
         private Vector2 _lastPosition;
         private int _lapCount = 0;
         private bool _isInitialized = false;
+        private CarState _carState;
 
         // JSON Structs mapping to your Python schemas
         [Serializable]
@@ -47,20 +48,31 @@ namespace Assets.Scripts.Cars
 
         public override void Spawned()
         {
+            _carState = GetComponent<CarState>();
             if (Runner.IsServer)
             {
-                _lastPosition = new Vector2(transform.position.x, transform.position.z);
+                _lastPosition = new Vector2(transform.localPosition.x, transform.localPosition.z);
             }
+        }
+
+        public void ResetForActivation(string raceId, string vid)
+        {
+            RaceId = string.IsNullOrEmpty(raceId) ? "default_race" : raceId;
+            Vid = vid;
+            _lapCount = 0;
+            _isInitialized = true;
+            _lastPosition = new Vector2(transform.localPosition.x, transform.localPosition.z);
         }
 
         public override void FixedUpdateNetwork()
         {
-            // Only the server runs the localization, and only if it's a simulated car
+            // Only the server runs localization, and only while this pooled simulated car is active
             if (!Runner.IsServer || _inputManager == null || !_inputManager.IsSimulated) return;
+            if (_carState != null && !_carState.IsActive) return;
             
             if (OuterBoundary == null || OuterBoundary.Length == 0) return; // Wait for track data
 
-            Vector2 currentPos = new Vector2(transform.position.x, transform.position.z);
+            Vector2 currentPos = new Vector2(transform.localPosition.x, transform.localPosition.z);
             double currentTimestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
 
             // 1. Evaluate Start Line Crossing

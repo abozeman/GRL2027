@@ -1,3 +1,4 @@
+using Assets.Scripts.Config;
 using Oculus.Platform;
 using Oculus.Platform.Models;
 using RestClient.Core;
@@ -10,8 +11,9 @@ using Application = UnityEngine.Application;
 public class MetaAuthManager_old : MonoBehaviour
 {
     private string loggedInUserId;
+    [Tooltip("Optional REST API base URL override. Leave blank to use GRLNetworkConfig / environment variables.")]
     [SerializeField]
-    private string baseUrl = "http://192.168.2.49:8001";
+    private string baseUrl = "";
 
     void Start()
     {
@@ -116,12 +118,12 @@ public class MetaAuthManager_old : MonoBehaviour
             provider_email = metaUserName // Assuming the username is used as email here
         });
 
-        string apiUrl = $"{baseUrl}/api/auth/login";
+        string apiUrl = GRLNetworkConfig.BuildApiUrl("api/auth/login", baseUrl);
 
         Debug.Log($"[API DEBUG] URL IS EXACTLY: '{apiUrl}'");
 
         // send a post request
-        StartCoroutine(RestWebClient.Instance.HttpPost("http://192.168.2.49:8001/api/auth/login", jsonPayload,
+        StartCoroutine(RestWebClient.Instance.HttpPost(apiUrl, jsonPayload,
             (r) => OnRequestComplete(r), new List<RequestHeader> { header }));
     }
 

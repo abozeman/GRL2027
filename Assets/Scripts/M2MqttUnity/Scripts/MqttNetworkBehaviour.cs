@@ -1,4 +1,5 @@
-﻿using Fusion;
+﻿using Assets.Scripts.Config;
+using Fusion;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -15,10 +16,16 @@ namespace Assets.Scripts.M2MqttUnity.Scripts
         public event Action OnMessageReceived;
 
         [Header("MQTT broker configuration")]
-        protected readonly string brokerAddress = "192.168.2.49";
-        protected readonly int brokerPort = 1883;
+        [Tooltip("Optional broker host override. Leave blank to use GRLNetworkConfig / environment variables.")]
+        [SerializeField] protected string brokerAddress = "";
+        [Tooltip("Optional broker port override. Set to 0 to use GRLNetworkConfig / environment variables.")]
+        [SerializeField] protected int brokerPort = 0;
         public bool isEncrypted = false;
         public string certificateName;
+
+        protected string ResolvedBrokerAddress => GRLNetworkConfig.ResolveMqttBrokerAddress(brokerAddress);
+        protected int ResolvedBrokerPort => GRLNetworkConfig.ResolveMqttBrokerPort(brokerPort);
+        protected bool ResolvedIsEncrypted => GRLNetworkConfig.ResolveMqttEncrypted(isEncrypted);
         [Header("Connection parameters")]
         public int connectionDelay = 500;
         public int timeoutOnConnection = MqttSettings.MQTT_CONNECT_TIMEOUT;
@@ -86,7 +93,7 @@ namespace Assets.Scripts.M2MqttUnity.Scripts
         /// </summary>
         protected virtual void OnConnecting()
         {
-            Debug.LogFormat("Connecting to broker on {0}:{1}___\n", brokerAddress, brokerPort.ToString());
+            Debug.LogFormat("Connecting to broker on {0}:{1}___\n", ResolvedBrokerAddress, ResolvedBrokerPort.ToString());
         }
 
         /// <summary>
@@ -94,7 +101,7 @@ namespace Assets.Scripts.M2MqttUnity.Scripts
         /// </summary>
         protected virtual void OnConnected()
         {
-            Debug.LogFormat("Connected to {0}:{1}___\n", brokerAddress, brokerPort.ToString());
+            Debug.LogFormat("Connected to {0}:{1}___\n", ResolvedBrokerAddress, ResolvedBrokerPort.ToString());
 
             SubscribeTopics();
 
@@ -245,15 +252,26 @@ namespace Assets.Scripts.M2MqttUnity.Scripts
             // leave some time to Unity to refresh the UI
             yield return new WaitForEndOfFrame();
 
+            string activeBrokerAddress = ResolvedBrokerAddress;
+            int activeBrokerPort = ResolvedBrokerPort;
+            bool activeEncrypted = ResolvedIsEncrypted;
+
+            if (string.IsNullOrWhiteSpace(activeBrokerAddress))
+            {
+                Debug.LogError("[MQTT] Cannot connect: MQTT broker address is not configured. Set GRL_MQTT_BROKER_ADDRESS / GRL_SERVER_HOST, grl_config.json, or Assets/Resources/GRLNetworkConfig.asset.");
+                OnConnectionFailed("MQTT broker address is not configured.");
+                yield break;
+            }
+
             // create client instance 
             if (client == null)
             {
                 try
                 {
 #if (!UNITY_EDITOR && UNITY_WSA_10_0 && !ENABLE_IL2CPP)
-                    client = new MqttClient(brokerAddress,brokerPort,isEncrypted, isEncrypted ? MqttSslProtocols.TLSv1_2 : MqttSslProtocols.None); //changed from SSL to TLS 1.2 
+                    client = new MqttClient(activeBrokerAddress, activeBrokerPort, activeEncrypted, activeEncrypted ? MqttSslProtocols.TLSv1_2 : MqttSslProtocols.None); //changed from SSL to TLS 1.2 
 #else
-                    client = new MqttClient(brokerAddress, brokerPort, isEncrypted, null, null, isEncrypted ? MqttSslProtocols.TLSv1_2 : MqttSslProtocols.None); //changed from SSL to TLS 1.2 
+                    client = new MqttClient(activeBrokerAddress, activeBrokerPort, activeEncrypted, null, null, activeEncrypted ? MqttSslProtocols.TLSv1_2 : MqttSslProtocols.None); //changed from SSL to TLS 1.2 
 
                     //Certificates
                     //Version A
@@ -263,7 +281,7 @@ namespace Assets.Scripts.M2MqttUnity.Scripts
                     //var cert_file= System.IO.Path.Combine(Application.streamingAssetsPath, certificateName);
                     //var cert = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromCertFile(cert_file);
 
-                    //client = new MqttClient(brokerAddress, brokerPort, isEncrypted, cert, null, MqttSslProtocols.TLSv1_0, MyRemoteCertificateValidationCallback);
+                    //client = new MqttClient(activeBrokerAddress, activeBrokerPort, activeEncrypted, cert, null, MqttSslProtocols.TLSv1_0, MyRemoteCertificateValidationCallback);
 #endif
                 }
                 catch (Exception e)
@@ -293,7 +311,7 @@ namespace Assets.Scripts.M2MqttUnity.Scripts
             catch (Exception e)
             {
                 client = null;
-                Debug.LogErrorFormat("Failed to connect to {0}:{1}:\n{2}", brokerAddress, brokerPort, e.ToString());
+                Debug.LogErrorFormat("Failed to connect to {0}:{1}:\n{2}", activeBrokerAddress, activeBrokerPort, e.ToString());
                 OnConnectionFailed(e.Message);
                 yield break;
             }

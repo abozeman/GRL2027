@@ -1,4 +1,5 @@
 using Assets.GRL.Scripts.Managers;
+using Assets.Scripts.Config;
 using Assets.Scripts.Models;
 using Meta.XR.MRUtilityKit;
 using Newtonsoft.Json;
@@ -11,7 +12,9 @@ using static Meta.XR.MRUtilityKit.MRUK;
 
 public class RoomSetupManager : MonoBehaviour
 {
-    private string baseUrl = "http://192.168.2.49:8001";
+    [Tooltip("Optional REST API base URL override. Leave blank to use GRLNetworkConfig / environment variables.")]
+    [SerializeField]
+    private string baseUrl = "";
     public GameObject raceUIButtonContainer;
     public GameObject raceButtonPrefab;
     public GameObject _targetButton { get; set; }
@@ -106,7 +109,8 @@ public class RoomSetupManager : MonoBehaviour
     public void GetRaces()
     {
         Debug.Log("Initiating API call to get races from the database...");
-        StartCoroutine(RestWebClient.Instance.HttpGet($"{baseUrl}/api/racelist", (r) => OnRequestComplete(r)));
+        string apiUrl = GRLNetworkConfig.BuildApiUrl("api/racelist", baseUrl);
+        StartCoroutine(RestWebClient.Instance.HttpGet(apiUrl, (r) => OnRequestComplete(r)));
     }
 
     private async Task OnRequestComplete(Response response)

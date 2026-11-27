@@ -44,8 +44,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ea73d4dcf58e3544eb0b60b69569d7cb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::M2MqttUnity.M2MqttUnityClientNetwork
-  brokerAddress: 192.168.2.49
-  brokerPort: 1883
+  brokerAddress: 
+  brokerPort: 0
   isEncrypted: 0
   connectionDelay: 500
   timeoutOnConnection: 30000

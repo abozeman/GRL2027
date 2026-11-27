@@ -11,7 +11,7 @@ namespace Assets.Scripts.Cars
         [SerializeField] private CarInputManagerLive _inputManager;
 
         // Define these in the inspector or dynamically assign them upon spawning
-        public string RaceId = "default_race";
+        public string RoomName = "default_race";
         public string Vid = "sim_car_01";
 
         // Control the broadcast rate (e.g., 30 Hz = ~0.033f)
@@ -76,7 +76,7 @@ namespace Assets.Scripts.Cars
             byte[] rawBytes = Encoding.UTF8.GetBytes(jsonString);
 
             // 5. Publish to the specific Race ID and VID topics
-            string topic = $"car/telemetry/vr/{RaceId}/{Vid}";
+            string topic = $"car/telemetry/vr/{RoomName}/{Vid}";
             M2MqttUnityClientNetwork.Instance.client.Publish(topic, rawBytes);
         }
     }

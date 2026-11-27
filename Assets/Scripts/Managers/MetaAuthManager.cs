@@ -1,3 +1,4 @@
+using Assets.Scripts.Config;
 using NUnit.Framework;
 using Oculus.Platform;
 using Oculus.Platform.Models;
@@ -12,8 +13,9 @@ public class MetaAuthManager : MonoBehaviour
 {
     private string loggedInUserId;
 
+    [Tooltip("Optional REST API base URL override. Leave blank to use GRLNetworkConfig / environment variables.")]
     [SerializeField]
-    private string baseUrl = "http://192.168.2.49:8001";
+    private string baseUrl = "";
 
     [Header("Scene Routing")]
     [Tooltip("The exact name of the next scene to load upon successful auth")]
@@ -119,12 +121,9 @@ public class MetaAuthManager : MonoBehaviour
             provider_email = metaUserName
         });
 
-        string apiUrl = $"{baseUrl}/api/auth/login";
+        string apiUrl = GRLNetworkConfig.BuildApiUrl("api/auth/login", baseUrl);
 
-        //StartCoroutine(RestWebClient.Instance.HttpPost(apiUrl, jsonPayload,
-        //    (r) => OnRequestComplete(r), new List<RequestHeader> { header }));
-
-        StartCoroutine(RestWebClient.Instance.HttpPost("http://192.168.2.49:8001/api/auth/login", jsonPayload,
+        StartCoroutine(RestWebClient.Instance.HttpPost(apiUrl, jsonPayload,
            (r) => OnRequestComplete(r), new List<RequestHeader> { header }));
     }
 

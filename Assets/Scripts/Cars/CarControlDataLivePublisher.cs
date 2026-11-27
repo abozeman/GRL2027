@@ -22,14 +22,7 @@ namespace Assets.Scripts.Cars
 
         public void Spawned()
         {
-            if (Runner.IsServer)
-            {
-
-            }
-            else
-            {
-                gameObject.SetActive(false);
-            }
+            // Keep root GameObject active for Photon Fusion scene baking / pooling.
         }
 
         public void Despawned(NetworkRunner runner, bool hasState)

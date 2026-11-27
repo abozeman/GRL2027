@@ -18,8 +18,18 @@ namespace Assets.Scripts.Cars
         public float MoveSpeed = 15f;
         public float TurnSpeed = 100f;
 
+        private CarState _carState;
+
+        public override void Spawned()
+        {
+            _carState = GetComponent<CarState>();
+        }
+
         public override void FixedUpdateNetwork()
         {
+            // Ignore input while pooled / inactive
+            if (_carState != null && !_carState.IsActive) return;
+
             // Both physical and simulated cars read input from the driver's client
             if (GetInput<PlayerInputProvider.CarInput>(out var input) == false) return;
 

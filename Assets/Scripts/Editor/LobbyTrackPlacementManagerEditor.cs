@@ -15,23 +15,29 @@ public class LobbyTrackPlacementManagerEditor : Editor
 
         LobbyTrackPlacementManager placementManager = (LobbyTrackPlacementManager)target;
         RoomSetupManager roomSetupManager = FindAnyObjectByType<RoomSetupManager>();
+        LobbyCameraAndUIPositioner layoutPositioner = placementManager.cameraAndUIPositioner != null
+            ? placementManager.cameraAndUIPositioner
+            : FindAnyObjectByType<LobbyCameraAndUIPositioner>();
 
         EditorGUILayout.Space(10);
-        EditorGUILayout.LabelField("Manual Placement & Camera Controls", EditorStyles.boldLabel);
+        EditorGUILayout.LabelField("Manual Placement, Camera & UI Controls", EditorStyles.boldLabel);
 
         using (new EditorGUI.DisabledScope(!Application.isPlaying))
         {
+            if (GUILayout.Button("Snap Camera & UI Panel"))
+            {
+                if (layoutPositioner != null)
+                    layoutPositioner.ApplyPostRoomLoadLayout();
+                else
+                    placementManager.FrameAllSpotsInLobby();
+            }
+
             if (GUILayout.Button("Populate Track Spots (From Current MRUK Room)"))
             {
                 MRUKRoom room = MRUK.Instance != null ? MRUK.Instance.GetCurrentRoom() : null;
                 placementManager.PopulateValidTrackSpots(room);
                 _manualSpotIndex = 0;
                 EditorUtility.SetDirty(placementManager);
-            }
-
-            if (GUILayout.Button("Frame All Spots in Camera"))
-            {
-                placementManager.FrameAllSpotsInLobby();
             }
 
             string[] spotOptions = placementManager.GetSpotOptionLabels();
@@ -114,7 +120,7 @@ public class LobbyTrackPlacementManagerEditor : Editor
 
         if (!Application.isPlaying)
         {
-            EditorGUILayout.HelpBox("Enter Play Mode to populate MRUK spots, frame the camera, select spots, and trigger race buttons manually.", MessageType.Info);
+            EditorGUILayout.HelpBox("Enter Play Mode to snap camera/UI, populate MRUK spots, select spots, and trigger race buttons manually.", MessageType.Info);
         }
     }
 }
