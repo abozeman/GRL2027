@@ -90,6 +90,40 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &1200000000000000021
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1200000000000000022}
+  m_Layer: 0
+  m_Name: Visuals
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1200000000000000022
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1200000000000000021}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 0.06, y: 0.06, z: 0.06}
+  m_ConstrainProportionsScale: 1
+  m_Children:
+  - {fileID: 3038073295843088633}
+  - {fileID: 4898020828217918230}
+  - {fileID: 4319155822099440309}
+  m_Father: {fileID: 942937707417545270}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1371771133859484536
 GameObject:
   m_ObjectHideFlags: 0
@@ -732,6 +766,8 @@ MonoBehaviour:
   _carControlPublisher: {fileID: 0}
   _IsSimulated:
     RawValue: 1
+  _IsDrivingLocked:
+    RawValue: 0
   MoveSpeed: 1
   TurnSpeed: 60
 --- !u!114 &2356380406223126955
@@ -795,7 +831,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Assets.GRL.Scripts.SimulatedCarTelemetryPublisher
   _inputManager: {fileID: 4180487851149503529}
-  RaceId: default_race
+  RoomName: 
   Vid: grlsimracer1
   PublishRate: 0.033
 --- !u!114 &5822957035839557485
@@ -815,43 +851,11 @@ MonoBehaviour:
   Vid: grlsimracer1
   CarWidth: 0.2
   CarLength: 0.36
+  lapCrossCooldownSeconds: 1
+  maxValidStepDistanceMeters: 1
   OuterBoundary: []
   InnerBoundary: []
   StartLine: []
---- !u!1 &1200000000000000021
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1200000000000000022}
-  m_Layer: 0
-  m_Name: Visuals
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1200000000000000022
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1200000000000000021}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0.06, y: 0.06, z: 0.06}
-  m_ConstrainProportionsScale: 1
-  m_Children:
-  - {fileID: 3038073295843088633}
-  - {fileID: 4898020828217918230}
-  - {fileID: 4319155822099440309}
-  m_Father: {fileID: 942937707417545270}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!65 &1200000000000000121
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -895,4 +899,6 @@ MonoBehaviour:
   CarColliders:
   - {fileID: 1200000000000000121}
   _IsActive:
+    RawValue: 0
+  _IsHoldingAtStartLine:
     RawValue: 0

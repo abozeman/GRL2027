@@ -98,6 +98,82 @@ namespace Assets.Scripts.Cars
         }
 
         /// <summary>
+        /// Hub Node Ghost Car rule: returns true if vehicleType == 2, or vid starts with "ghost"
+        /// or contains "echoghost" (case-insensitive), or the scene object is named "GhostCar*".
+        /// </summary>
+        public static bool IsGhostVehicle(string vid, int vehicleType = 1, string objectName = null)
+        {
+            if (vehicleType == 2) return true;
+
+            if (!string.IsNullOrWhiteSpace(vid))
+            {
+                string trimmed = vid.Trim();
+                if (trimmed.StartsWith("ghost", System.StringComparison.OrdinalIgnoreCase)
+                    || trimmed.IndexOf("echoghost", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return true;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(objectName)
+                && objectName.StartsWith("GhostCar", System.StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Returns true when this pooled vehicle is an active, non-ghost Simulation Car (SimCar).
+        /// </summary>
+        public bool IsActiveContestantSimCar(out string resolvedVid)
+        {
+            resolvedVid = string.Empty;
+            if (!IsActive) return false;
+
+            var inputManager = GetComponent<CarInputManagerLive>();
+            if (inputManager == null || !inputManager.IsSimulated) return false;
+
+            var carData = GetComponent<CarDataNetwork>();
+            string vid = carData != null ? carData.Vid : string.Empty;
+            if (string.IsNullOrWhiteSpace(vid))
+            {
+                var pub = GetComponent<SimulatedCarTelemetryPublisher>();
+                if (pub != null) vid = pub.Vid;
+            }
+
+            if (IsGhostVehicle(vid, vehicleType: 1, objectName: name))
+            {
+                return false;
+            }
+
+            resolvedVid = string.IsNullOrWhiteSpace(vid) ? name.ToLowerInvariant() : vid.Trim();
+            return true;
+        }
+
+        /// <summary>
+        /// Server/StateAuthority hook called immediately when the active SimCar finishes its final target lap:
+        /// locks/releases active driving input so the car stops racing cleanly while clients enter
+        /// the "How I Get Better" post-run replay before session teardown.
+        /// </summary>
+        public void LockForPostRun()
+        {
+            if (Object != null && Object.IsValid && !HasStateAuthority) return;
+
+            var inputManager = GetComponent<CarInputManagerLive>();
+            if (inputManager != null)
+            {
+                inputManager.LockDrivingForPostRun();
+            }
+
+            if (Object != null && Object.IsValid && Object.InputAuthority != PlayerRef.None)
+            {
+                Object.RemoveInputAuthority();
+            }
+        }
+
+        /// <summary>
         /// Server/StateAuthority entry point to configure car data, optional start-line staging pose,
         /// input/localizer state, telemetry registration, and activate the baked pooled vehicle.
         /// </summary>
@@ -140,14 +216,26 @@ namespace Assets.Scripts.Cars
                 carData.Vid = vid ?? string.Empty;
             }
 
-            // 3. Configure input manager mode
+            // 3. Configure input manager mode & unlock driving for the new run
             var inputManager = GetComponent<CarInputManagerLive>();
             if (inputManager != null)
             {
                 inputManager.IsSimulated = isSimulated;
+                inputManager.UnlockDrivingForRun();
             }
 
-            // 4. Populate track boundaries / start line on SimulatedCarLocalizer if present
+            // 4. Populate track boundaries / start line on SimulatedCarLocalizer & configure 30 Hz SimCar telemetry publisher
+            string activeSessionName = (Runner != null && Runner.SessionInfo != null && Runner.SessionInfo.IsValid
+                && !string.IsNullOrWhiteSpace(Runner.SessionInfo.Name))
+                ? Runner.SessionInfo.Name.Trim().ToLowerInvariant()
+                : string.Empty;
+
+            var telemetryPublisher = GetComponent<SimulatedCarTelemetryPublisher>();
+            if (telemetryPublisher != null)
+            {
+                telemetryPublisher.ConfigureForActivation(activeSessionName, vid, isSimulated);
+            }
+
             var localizer = GetComponent<SimulatedCarLocalizer>();
             if (localizer != null)
             {
@@ -166,9 +254,7 @@ namespace Assets.Scripts.Cars
                     localizer.StartLine = startLine;
                 }
 
-                string raceId = (Runner != null && Runner.SessionInfo.IsValid)
-                    ? Runner.SessionInfo.Name.ToLower()
-                    : localizer.RaceId;
+                string raceId = !string.IsNullOrEmpty(activeSessionName) ? activeSessionName : localizer.RaceId;
                 localizer.ResetForActivation(raceId, vid);
             }
 
@@ -309,6 +395,13 @@ namespace Assets.Scripts.Cars
             if (inputManager != null)
             {
                 inputManager.IsSimulated = false;
+                inputManager.UnlockDrivingForRun();
+            }
+
+            var telemetryPublisher = GetComponent<SimulatedCarTelemetryPublisher>();
+            if (telemetryPublisher != null)
+            {
+                telemetryPublisher.ResetForDeactivation();
             }
 
             SetActiveState(false);

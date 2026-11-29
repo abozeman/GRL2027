@@ -711,7 +711,7 @@ GameObject:
   - component: {fileID: 2886204638033801313}
   - component: {fileID: 7118952530502327350}
   - component: {fileID: 7118952530502327351}
-  - component: {fileID: 1495067373638769539}
+  - component: {fileID: 3239847043668462821}
   m_Layer: 0
   m_Name: RaceTrackShell
   m_TagString: Untagged
@@ -768,7 +768,7 @@ MonoBehaviour:
   - {fileID: 5243160247351971051}
   - {fileID: 2168714008141207826}
   - {fileID: 7118952530502327350}
-  - {fileID: 1495067373638769539}
+  - {fileID: 3239847043668462821}
   ForceRemoteRenderTimeframe: 0
 --- !u!114 &1713498056521086458
 MonoBehaviour:
@@ -1052,7 +1052,7 @@ MonoBehaviour:
   OnSubtitleUpdated:
     m_PersistentCalls:
       m_Calls: []
---- !u!114 &1495067373638769539
+--- !u!114 &3239847043668462821
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1061,17 +1061,21 @@ MonoBehaviour:
   m_GameObject: {fileID: 6860906129467054461}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 849a472a346ffd84e93b1b0dae3052b1, type: 3}
+  m_Script: {fileID: 11500000, guid: c64a50d55d91c1f44b7b0dbeb1306d65, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GRL.Diagnostics.NetworkHowIBeatYouRelay
+  m_EditorClassIdentifier: Assembly-CSharp::GRL.Diagnostics.NetworkHowIGetBetterRelay
   _DiagnosticSequence: 0
+  _IsRunComplete:
+    RawValue: 0
   _LatestDsi: 0
   _LatestLapNumber: 0
+  _TargetLaps: 0
   _LatestSpatialErrorCm: 0
   _LatestMeanJerk: 0
   _LatestReactionLagMs: 0
   _LatestApexDeltaMps: 0
   _LatestWorstFrameIdx: 0
+  _LatestWorstTrackPos: {x: 0, y: 0}
   _PerLapDsiCount: 0
   _PerLapDsiHistory: []
 --- !u!1001 &1100000000000001000

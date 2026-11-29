@@ -23,14 +23,26 @@ public class SimulatedCarSpawnManager : NetworkBehaviour
 
         if (Object.Runner.IsServer)
         {
-            GetComponent<CarInputManagerLive>().enabled = true;
-            GetComponent<CarInputManagerLive>().IsSimulated = true;
+            var carState = GetComponent<CarState>();
+            var inputManager = GetComponent<CarInputManagerLive>();
+            if (inputManager != null)
+            {
+                inputManager.enabled = true;
+                // Only mark active Simulation Cars (SimCar) as simulated; pooled inactive cars stay disabled
+                // until GameManager activates them via CarState.ConfigureAndActivate(...).
+                inputManager.IsSimulated = carState == null || carState.IsActive;
+            }
             //GetComponent<CarControlDataLivePublisher>().enabled = false;
-            GetComponent<PlayerInputProvider>().enabled = false;
+            var inputProvider = GetComponent<PlayerInputProvider>();
+            if (inputProvider != null) inputProvider.enabled = false;
 
-            _levelId = Object.GetComponent<CarDataNetwork>().LevelId;
-            _colorId = Object.GetComponent<CarDataNetwork>().ColorId;
-            _vid = Object.GetComponent<CarDataNetwork>().Vid;
+            var carData = Object.GetComponent<CarDataNetwork>();
+            if (carData != null)
+            {
+                _levelId = carData.LevelId;
+                _colorId = carData.ColorId;
+                _vid = carData.Vid;
+            }
             // Telemetry registration now happens in GameManager when CarState is activated.
         }
         else

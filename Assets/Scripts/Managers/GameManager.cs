@@ -2,6 +2,7 @@ using Assets.GRL.Scripts.Managers;
 using Assets.Scripts.Audio;
 using Assets.Scripts.Cars;
 using Assets.Scripts.Config;
+using Assets.Scripts.Diagnostics;
 using cryptokartz.Scripts.Player;
 using Fusion;
 using Fusion.Sockets;
@@ -45,6 +46,7 @@ namespace Assets.Scripts.Managers
         private TrackDefinitionManager _trackDefinitionManager;
         private MasterTelemetrySubscriber _masterTelemetrySubscriber;
         private ServerAnnouncerMqttSubscriber _announcerMqttSubscriber;
+        private ServerHowIGetBetterSubscriber _howIGetBetterSubscriber;
         RaceAnimationController raceAnimationController;
 
         private readonly Dictionary<PlayerRef, NetworkObject> _playerMap = new Dictionary<PlayerRef, NetworkObject>();
@@ -140,6 +142,14 @@ namespace Assets.Scripts.Managers
                 }
                 _announcerMqttSubscriber.InitializeForServerRunner(Runner);
 
+                // Wire server-only MQTT DSI / How I Get Better subscriber (car/dsi_eval & race/how_i_get_better -> NetworkHowIGetBetterRelay RPC)
+                if (_howIGetBetterSubscriber == null)
+                {
+                    _howIGetBetterSubscriber = GetComponent<ServerHowIGetBetterSubscriber>()
+                        ?? gameObject.AddComponent<ServerHowIGetBetterSubscriber>();
+                }
+                _howIGetBetterSubscriber.InitializeForServerRunner(Runner);
+
             }
             else
             {
@@ -153,6 +163,11 @@ namespace Assets.Scripts.Managers
             if (_announcerMqttSubscriber != null)
             {
                 _announcerMqttSubscriber.ShutdownSubscription();
+            }
+
+            if (_howIGetBetterSubscriber != null)
+            {
+                _howIGetBetterSubscriber.ShutdownSubscription();
             }
 
             if (Runner.IsServer && M2MqttUnityClientNetwork.Instance != null)
@@ -627,7 +642,7 @@ namespace Assets.Scripts.Managers
                 return null;
             }
 
-            string assignedVid = !string.IsNullOrEmpty(Vid)
+            string assignedVid = (!string.IsNullOrEmpty(Vid) && !CarState.IsGhostVehicle(Vid, vehicleType: 1))
                 ? Vid
                 : (player != PlayerRef.None ? $"sim_player_{player.PlayerId}" : availableSimCar.name.ToLower());
 

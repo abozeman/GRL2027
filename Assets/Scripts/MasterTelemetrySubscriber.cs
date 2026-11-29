@@ -3,6 +3,7 @@ using Fusion.Sockets;
 using M2MqttUnity;
 using Newtonsoft.Json.Linq;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -28,6 +29,11 @@ namespace Assets.GRL.Scripts.Managers
 
         // Always initialized immediately so AddCar() is safe regardless of Spawned() execution order.
         public Dictionary<string, GameObject> cars = new Dictionary<string, GameObject>();
+
+        // Thread-safe lookup of active Simulation Car (SimCar) VIDs populated on the main thread
+        // so MQTT background callbacks never call GetComponent off-thread or overwrite SimCar poses.
+        private readonly ConcurrentDictionary<string, byte> _simulatedCarVids =
+            new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// Resolves the MasterTelemetrySubscriber scoped strictly to the given NetworkRunner
@@ -192,12 +198,25 @@ namespace Assets.GRL.Scripts.Managers
 
             cars ??= new Dictionary<string, GameObject>();
             cars[vid] = car;
-            Debug.Log($"[MasterTelemetrySubscriber] Registered VID '{vid}' -> '{car.name}' (session='{resolvedSession}').");
+
+            var simInput = car.GetComponent<Assets.Scripts.Cars.CarInputManagerLive>();
+            if (simInput != null && simInput.IsSimulated)
+            {
+                _simulatedCarVids[vid] = 1;
+            }
+            else
+            {
+                _simulatedCarVids.TryRemove(vid, out _);
+            }
+
+            Debug.Log($"[MasterTelemetrySubscriber] Registered VID '{vid}' -> '{car.name}' (session='{resolvedSession}', sim={simInput != null && simInput.IsSimulated}).");
         }
 
         public void RemoveCar(string vid)
         {
             if (string.IsNullOrEmpty(vid) || cars == null) return;
+
+            _simulatedCarVids.TryRemove(vid, out _);
 
             if (cars.Remove(vid))
             {
@@ -273,6 +292,13 @@ namespace Assets.GRL.Scripts.Managers
 
             string vid = topicSegments[4];
             if (string.IsNullOrEmpty(vid) || !cars.TryGetValue(vid, out GameObject targetCar) || targetCar == null) return;
+
+            // Active Simulation Cars (SimCar) are driven server-side and publish outbound JSON telemetry
+            // to car/telemetry/vr/{sessionName}/{vid}; ignore their own echoed MQTT messages (thread-safe).
+            if (_simulatedCarVids.ContainsKey(vid) && topic.Contains("telemetry"))
+            {
+                return;
+            }
 
             try
             {
