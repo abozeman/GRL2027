@@ -6,8 +6,9 @@ using UnityEngine;
 namespace Assets.Scripts.Cars
 {
     /// <summary>
-    /// Controls active/pooled state for baked Fusion vehicle Scene Objects without
-    /// calling GameObject.SetActive(false) on the NetworkObject root.
+    /// Controls active/pooled state, start-line staging hold (for Live & SIM cars prior to IN_PROGRESS),
+    /// and visibility for baked Fusion vehicle Scene Objects without calling GameObject.SetActive(false)
+    /// on the NetworkObject root.
     /// </summary>
     public class CarState : NetworkBehaviour
     {
@@ -18,10 +19,18 @@ namespace Assets.Scripts.Cars
         [Networked, OnChangedRender(nameof(OnActiveStateChanged))]
         public NetworkBool IsActive { get; set; }
 
+        [Networked]
+        public NetworkBool IsHoldingAtStartLine { get; set; }
+
         private bool _hasAppliedInitialState;
         private bool _lastAppliedActive;
         private MasterTelemetrySubscriber _telemetrySubscriber;
+        private RaceAnimationController _raceAnimationController;
         private string _registeredVid;
+
+        private bool _hasStagingPose;
+        private Vector3 _stagedLocalPosition;
+        private Quaternion _stagedLocalRotation = Quaternion.identity;
 
         private void Awake()
         {
@@ -35,6 +44,43 @@ namespace Assets.Scripts.Cars
             EnsureComponentArrays();
             // Apply initial snapshot state on both server and clients (including late joiners).
             ToggleVisibility(IsActive);
+
+            // Wire client-only (!Runner.IsServer) Lap Cross rising popup & chime on every car
+            if (Runner != null && !Runner.IsServer && !Application.isBatchMode)
+            {
+                if (GetComponent<CarLapCrossFeedback>() == null)
+                {
+                    gameObject.AddComponent<CarLapCrossFeedback>();
+                }
+            }
+        }
+
+        public override void FixedUpdateNetwork()
+        {
+            if (Object == null || !Object.IsValid || !HasStateAuthority) return;
+            if (!IsActive || !_hasStagingPose) return;
+
+            if (IsRaceInProgress())
+            {
+                // Release hold cleanly as soon as the race enters IN_PROGRESS
+                _hasStagingPose = false;
+                IsHoldingAtStartLine = false;
+                return;
+            }
+
+            // Hold staged Live/SIM cars cleanly at the start-line pose during PRE_RACE / COUNTDOWN
+            IsHoldingAtStartLine = true;
+            if ((transform.localPosition - _stagedLocalPosition).sqrMagnitude > 0.000001f
+                || Quaternion.Angle(transform.localRotation, _stagedLocalRotation) > 0.05f)
+            {
+                ApplyLocalPoseAndSyncNetworkTransform(_stagedLocalPosition, _stagedLocalRotation);
+            }
+
+            var localizer = GetComponent<SimulatedCarLocalizer>();
+            if (localizer != null)
+            {
+                localizer.SyncPositionToTransform();
+            }
         }
 
         public override void Render()
@@ -52,8 +98,8 @@ namespace Assets.Scripts.Cars
         }
 
         /// <summary>
-        /// Server/StateAuthority entry point to configure car data, input/localizer state,
-        /// telemetry registration, and activate the baked pooled vehicle.
+        /// Server/StateAuthority entry point to configure car data, optional start-line staging pose,
+        /// input/localizer state, telemetry registration, and activate the baked pooled vehicle.
         /// </summary>
         public void ConfigureAndActivate(
             int trackLevelId,
@@ -61,7 +107,10 @@ namespace Assets.Scripts.Cars
             bool isSimulated,
             Vector2[] outerBoundary = null,
             Vector2[] innerBoundary = null,
-            Vector2[] startLine = null)
+            Vector2[] startLine = null,
+            Vector3? stagedLocalPosition = null,
+            Quaternion? stagedLocalRotation = null,
+            bool holdAtStagingUntilInProgress = false)
         {
             if (Object != null && Object.IsValid && !HasStateAuthority)
             {
@@ -69,7 +118,21 @@ namespace Assets.Scripts.Cars
                 return;
             }
 
-            // 1. Update networked car metadata
+            // 1. Apply staged start-line pose BEFORE localizer reset so Lap 1 isn't falsely triggered
+            if (stagedLocalPosition.HasValue && stagedLocalRotation.HasValue)
+            {
+                ApplyStagingPose(stagedLocalPosition.Value, stagedLocalRotation.Value, holdAtStagingUntilInProgress);
+            }
+            else
+            {
+                _hasStagingPose = false;
+                if (Object != null && Object.IsValid && HasStateAuthority)
+                {
+                    IsHoldingAtStartLine = false;
+                }
+            }
+
+            // 2. Update networked car metadata
             var carData = GetComponent<CarDataNetwork>();
             if (carData != null)
             {
@@ -77,14 +140,14 @@ namespace Assets.Scripts.Cars
                 carData.Vid = vid ?? string.Empty;
             }
 
-            // 2. Configure input manager mode
+            // 3. Configure input manager mode
             var inputManager = GetComponent<CarInputManagerLive>();
             if (inputManager != null)
             {
                 inputManager.IsSimulated = isSimulated;
             }
 
-            // 3. Populate track boundaries / start line on SimulatedCarLocalizer if present
+            // 4. Populate track boundaries / start line on SimulatedCarLocalizer if present
             var localizer = GetComponent<SimulatedCarLocalizer>();
             if (localizer != null)
             {
@@ -109,7 +172,7 @@ namespace Assets.Scripts.Cars
                 localizer.ResetForActivation(raceId, vid);
             }
 
-            // 4. Register with MasterTelemetrySubscriber when a non-empty vid is provided
+            // 5. Register with the runner/scene-scoped MasterTelemetrySubscriber when a non-empty vid is provided
             if (!string.IsNullOrEmpty(vid))
             {
                 var subscriber = ResolveTelemetrySubscriber();
@@ -123,10 +186,88 @@ namespace Assets.Scripts.Cars
                     subscriber.AddCar(vid, gameObject);
                     _registeredVid = vid;
                 }
+                else
+                {
+                    string sessionName = (Runner != null && Runner.SessionInfo != null && Runner.SessionInfo.IsValid)
+                        ? Runner.SessionInfo.Name
+                        : "(unknown)";
+                    Debug.LogError($"[CarState] No matching MasterTelemetrySubscriber found for car '{name}' (vid='{vid}', session='{sessionName}', scene='{gameObject.scene.name}'). Telemetry registration skipped.");
+                }
             }
 
-            // 5. Activate pooled car (root NetworkObject GameObject stays activeSelf == true)
+            // 6. Activate pooled car (root NetworkObject GameObject stays activeSelf == true)
             SetActiveState(true);
+        }
+
+        /// <summary>
+        /// Positions this car at the specified local staging pose, snaps NetworkTransform cleanly
+        /// so all clients immediately see the exact pose without interpolation smear, and optionally
+        /// holds the pose during PRE_RACE / COUNTDOWN until IN_PROGRESS begins.
+        /// </summary>
+        public void ApplyStagingPose(Vector3 localPos, Quaternion localRot, bool holdUntilInProgress)
+        {
+            if (Object != null && Object.IsValid && !HasStateAuthority) return;
+
+            _stagedLocalPosition = localPos;
+            _stagedLocalRotation = localRot;
+
+            ApplyLocalPoseAndSyncNetworkTransform(localPos, localRot);
+
+            bool shouldHold = holdUntilInProgress && !IsRaceInProgress();
+            _hasStagingPose = shouldHold;
+            if (Object != null && Object.IsValid && HasStateAuthority)
+            {
+                IsHoldingAtStartLine = shouldHold;
+            }
+
+            var localizer = GetComponent<SimulatedCarLocalizer>();
+            if (localizer != null)
+            {
+                localizer.SyncPositionToTransform();
+            }
+        }
+
+        private void ApplyLocalPoseAndSyncNetworkTransform(Vector3 localPos, Quaternion localRot)
+        {
+            transform.localPosition = localPos;
+            transform.localRotation = localRot;
+
+            var netTransform = GetComponent<NetworkTransform>();
+            if (netTransform != null && Object != null && Object.IsValid && HasStateAuthority)
+            {
+                Vector3 worldPos = transform.parent != null
+                    ? transform.parent.TransformPoint(localPos)
+                    : localPos;
+                Quaternion worldRot = transform.parent != null
+                    ? transform.parent.rotation * localRot
+                    : localRot;
+                netTransform.Teleport(worldPos, worldRot);
+            }
+        }
+
+        private bool IsRaceInProgress()
+        {
+            if (_raceAnimationController == null || _raceAnimationController.gameObject.scene != gameObject.scene)
+            {
+                _raceAnimationController = FindRaceAnimationControllerInOwnScene();
+            }
+
+            return _raceAnimationController != null && _raceAnimationController.AnimationStates.IsInProgress;
+        }
+
+        private RaceAnimationController FindRaceAnimationControllerInOwnScene()
+        {
+            if (!gameObject.scene.IsValid() || !gameObject.scene.isLoaded) return null;
+            foreach (GameObject rootObj in gameObject.scene.GetRootGameObjects())
+            {
+                if (rootObj == null) continue;
+                var found = rootObj.GetComponentInChildren<RaceAnimationController>(true);
+                if (found != null && (Runner == null || found.Runner == Runner || found.Runner == null))
+                {
+                    return found;
+                }
+            }
+            return null;
         }
 
         /// <summary>
@@ -139,6 +280,12 @@ namespace Assets.Scripts.Cars
             {
                 Debug.LogWarning($"[CarState] DeactivateCar called without StateAuthority on '{name}'.");
                 return;
+            }
+
+            _hasStagingPose = false;
+            if (Object != null && Object.IsValid && HasStateAuthority)
+            {
+                IsHoldingAtStartLine = false;
             }
 
             string vidToRemove = _registeredVid;
@@ -166,8 +313,7 @@ namespace Assets.Scripts.Cars
 
             SetActiveState(false);
 
-            transform.localPosition = Vector3.zero;
-            transform.localRotation = Quaternion.identity;
+            ApplyLocalPoseAndSyncNetworkTransform(Vector3.zero, Quaternion.identity);
         }
 
         /// <summary>
@@ -249,24 +395,19 @@ namespace Assets.Scripts.Cars
 
         private MasterTelemetrySubscriber ResolveTelemetrySubscriber()
         {
-            if (_telemetrySubscriber != null) return _telemetrySubscriber;
-
-            // Scope lookup to this object's scene first
-            if (gameObject.scene.IsValid() && gameObject.scene.isLoaded)
+            if (_telemetrySubscriber != null)
             {
-                foreach (GameObject rootObj in gameObject.scene.GetRootGameObjects())
+                // Verify cached subscriber still belongs to this car's Runner (if Runner is known)
+                if (Runner == null || _telemetrySubscriber.Runner == Runner || _telemetrySubscriber.Runner == null)
                 {
-                    var found = rootObj.GetComponentInChildren<MasterTelemetrySubscriber>(true);
-                    if (found != null)
-                    {
-                        _telemetrySubscriber = found;
-                        return _telemetrySubscriber;
-                    }
+                    return _telemetrySubscriber;
                 }
+
+                _telemetrySubscriber = null;
             }
 
-            // Fallback to FindAnyObjectByType if in a different loaded scene
-            _telemetrySubscriber = FindAnyObjectByType<MasterTelemetrySubscriber>(FindObjectsInactive.Include);
+            // Strictly scoped to this car's NetworkRunner / Unity scene (never an unscoped global search).
+            _telemetrySubscriber = MasterTelemetrySubscriber.FindScoped(Runner, gameObject.scene);
             return _telemetrySubscriber;
         }
     }

@@ -27,8 +27,8 @@ namespace Assets.Scripts.Cars
 
         public override void FixedUpdateNetwork()
         {
-            // Ignore input while pooled / inactive
-            if (_carState != null && !_carState.IsActive) return;
+            // Ignore input while pooled / inactive or held at start-line staging prior to IN_PROGRESS
+            if (_carState != null && (!_carState.IsActive || _carState.IsHoldingAtStartLine)) return;
 
             // Both physical and simulated cars read input from the driver's client
             if (GetInput<PlayerInputProvider.CarInput>(out var input) == false) return;

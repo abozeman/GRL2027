@@ -49,6 +49,9 @@ public class RaceAnimationController : NetworkBehaviour
     private int _preRaceSecs = 18;
     private int _acceptContestantsSecs = 60;
     private int _countdownSecs = 30;
+    private RacePhase _lastAppliedClientPhase = RacePhase.None;
+    private double _lastAppliedStateStartTime = -1.0;
+    private bool _lastAppliedFinalCountdown;
 
     public int EffectivePreRaceSeconds => _preRaceSecs;
 
@@ -150,22 +153,73 @@ public class RaceAnimationController : NetworkBehaviour
 
     public override void Render()
     {
+        if (Runner != null && Runner.IsServer) return;
+
+        bool changed = false;
         if (_changes != null)
         {
             foreach (string propertyName in _changes.DetectChanges(this))
             {
-                if (propertyName == nameof(AnimationStates))
+                if (propertyName == nameof(AnimationStates) || propertyName == nameof(StateStartTime))
                 {
-                    // ACTIVE PLAYER CATCH: The server just flipped the state switch
-                    EvaluateAndPlayCurrentState();
+                    changed = true;
                 }
             }
         }
+
+        // Belt-and-suspenders phase check: guarantees client state transitions (especially IN_PROGRESS)
+        // never get missed by ChangeDetector snapshot timing or late scene initialization.
+        RacePhase currentPhase = ResolveCurrentPhaseFromStates(out bool isFinalCountdown);
+        if (changed
+            || currentPhase != _lastAppliedClientPhase
+            || Math.Abs(StateStartTime - _lastAppliedStateStartTime) > 0.001
+            || isFinalCountdown != _lastAppliedFinalCountdown)
+        {
+            EvaluateAndPlayCurrentState();
+        }
+    }
+
+    private RacePhase ResolveCurrentPhaseFromStates(out bool isFinalCountdown)
+    {
+        isFinalCountdown = AnimationStates.IsFinalCountdown;
+        if (AnimationStates.IsInProgress) return RacePhase.InProgress;
+        if (AnimationStates.IsFinished) return RacePhase.Finished;
+        if (AnimationStates.IsFinalCountdown || AnimationStates.IsCountdown) return RacePhase.Countdown;
+        if (AnimationStates.IsAcceptingContestants) return RacePhase.AcceptingContestants;
+        if (AnimationStates.IsPreRace) return RacePhase.PreRace;
+        if (AnimationStates.IsScheduled) return RacePhase.Scheduled;
+        return RacePhase.None;
     }
 
     private void EvaluateAndPlayCurrentState()
     {
-        SyncDynamicRaceGraphForCurrentState();
+        // Visual timeline chunks, start-light drop/hide, and camera transitions are client-only.
+        if (Runner != null && Runner.IsServer) return;
+
+        RacePhase phase = ResolveCurrentPhaseFromStates(out bool isFinalCountdown);
+        _lastAppliedClientPhase = phase;
+        _lastAppliedStateStartTime = StateStartTime;
+        _lastAppliedFinalCountdown = isFinalCountdown;
+
+        // Stop any previous timeline chunk cleanly BEFORE applying IN_PROGRESS / FINISHED / SCHEDULED
+        // so leftover PlayableDirector bindings never fight StartLight drop/hide or camera follow.
+        if ((phase == RacePhase.InProgress && _inProgressChunk == null)
+            || phase == RacePhase.Finished
+            || phase == RacePhase.Scheduled)
+        {
+            if (_sequenceDirector != null && _sequenceDirector.state == PlayState.Playing)
+            {
+                _sequenceDirector.Stop();
+            }
+        }
+
+        bool synced = SyncDynamicRaceGraphForCurrentState();
+        if (!synced && phase != RacePhase.None)
+        {
+            // Retry on the next Render() frame once RaceTrackShell1 finishes scene integration
+            _lastAppliedClientPhase = RacePhase.None;
+            _lastAppliedStateStartTime = -1.0;
+        }
 
         if (AnimationStates.IsPreRace) PlaySyncedTimelineChunk(_preRaceChunk);
         else if (AnimationStates.IsAcceptingContestants) PlaySyncedTimelineChunk(_acceptContestantsChunk);
@@ -174,13 +228,26 @@ public class RaceAnimationController : NetworkBehaviour
         else if (AnimationStates.IsInProgress) PlaySyncedTimelineChunk(_inProgressChunk);
     }
 
-    private void SyncDynamicRaceGraphForCurrentState()
+    private T FindInOwnScene<T>() where T : Component
     {
-        if (Runner == null) return;
-
-        if (_dynamicRaceGraphManager == null)
+        if (!gameObject.scene.IsValid() || !gameObject.scene.isLoaded) return null;
+        foreach (GameObject rootObj in gameObject.scene.GetRootGameObjects())
         {
-            _dynamicRaceGraphManager = FindAnyObjectByType<DynamicRaceGraphManager>(FindObjectsInactive.Include);
+            if (rootObj == null) continue;
+            T found = rootObj.GetComponentInChildren<T>(true);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private bool SyncDynamicRaceGraphForCurrentState()
+    {
+        if (Runner == null || Runner.IsServer) return false;
+
+        // Strictly scope lookups to THIS client's Unity scene (never FindAnyObjectByType across Multi-Peer scenes!)
+        if (_dynamicRaceGraphManager == null || _dynamicRaceGraphManager.gameObject.scene != gameObject.scene)
+        {
+            _dynamicRaceGraphManager = FindInOwnScene<DynamicRaceGraphManager>();
         }
 
         double simTime = Runner.SimulationTime;
@@ -217,16 +284,16 @@ public class RaceAnimationController : NetworkBehaviour
             {
                 _dynamicRaceGraphManager.ApplyPhaseState(RacePhase.Finished, StateStartTime, simTime);
             }
-            return;
+            return true;
         }
 
-        // Fallback if no DynamicRaceGraphManager exists in the scene
-        if (_startLightLiftController == null)
+        // Fallback if no DynamicRaceGraphManager exists in this client's scene
+        if (_startLightLiftController == null || _startLightLiftController.gameObject.scene != gameObject.scene)
         {
-            _startLightLiftController = FindAnyObjectByType<StartLightLiftController>(FindObjectsInactive.Include);
+            _startLightLiftController = FindInOwnScene<StartLightLiftController>();
         }
 
-        if (_startLightLiftController == null) return;
+        if (_startLightLiftController == null) return false;
 
         if (AnimationStates.IsScheduled)
         {
@@ -252,11 +319,21 @@ public class RaceAnimationController : NetworkBehaviour
         else if (AnimationStates.IsInProgress)
         {
             _startLightLiftController.ApplyRacePhase(RacePhase.InProgress, StateStartTime, simTime);
+            var framer = FindAnyObjectByType<TrackCameraFramer>(FindObjectsInactive.Include);
+            if (framer != null)
+            {
+                bool lateJoin = (simTime - StateStartTime) > 0.25;
+                framer.StartCarFollow(framer.trackTarget != null ? framer.trackTarget : _startLightLiftController.transform.root, snapImmediate: lateJoin);
+            }
         }
         else if (AnimationStates.IsFinished)
         {
             _startLightLiftController.ApplyRacePhase(RacePhase.Finished, StateStartTime, simTime);
+            var framer = FindAnyObjectByType<TrackCameraFramer>(FindObjectsInactive.Include);
+            if (framer != null) framer.StopCarFollow();
         }
+
+        return true;
     }
 
     private void PlaySyncedTimelineChunk(PlayableAsset timelineChunk)

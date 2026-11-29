@@ -61,6 +61,11 @@ namespace Assets.Scripts.Cars
             Vid = vid;
             _lapCount = 0;
             _isInitialized = true;
+            SyncPositionToTransform();
+        }
+
+        public void SyncPositionToTransform()
+        {
             _lastPosition = new Vector2(transform.localPosition.x, transform.localPosition.z);
         }
 

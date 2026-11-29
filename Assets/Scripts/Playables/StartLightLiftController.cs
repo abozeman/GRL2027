@@ -6,14 +6,17 @@ using UnityEngine.Playables;
 namespace Racing.Playables
 {
     /// <summary>
-    /// Drives the StartLight rig's physical lift animation cleanly in local space under a parent pivot
-    /// (StartLightRig) while preserving AnimatorController bulb emission states on Layer 0.
-    /// Safe across Play Mode transitions, late-join seeking, and repeated race cycles.
+    /// Client-side StartLight lift and IN_PROGRESS drop/hide controller.
+    /// - Drives physical lift cleanly in local space under StartLightRig while preserving Layer 0 bulb states.
+    /// - On IN_PROGRESS (and late-join), stops conflicting PlayableDirectors/Lift layers, smoothly drops
+    ///   the StartLight visual rig downward in LateUpdate (~0.75s) so Animator/PlayableGraph cannot fight it,
+    ///   and disables child MeshRenderers/Lights (never SetActive(false) on any NetworkObject root).
+    /// - On PRE_RACE / Scheduled / Reset, restores original local scale, height, and mesh visibility cleanly.
     /// </summary>
     public class StartLightLiftController : MonoBehaviour
     {
         [Header("Rig References")]
-        [Tooltip("Animator on the StartLight child object (whose local Y is lifted relative to StartLightRig).")]
+        [Tooltip("Animator on the StartLight child object (whose local Y is lifted/dropped relative to StartLightRig).")]
         [SerializeField] private Animator startLightAnimator;
 
         [Tooltip("Transform of the StartLight child object moved vertically. Auto-resolved from Animator if blank.")]
@@ -29,8 +32,15 @@ namespace Racing.Playables
         [Tooltip("Start lowered in Awake/OnEnable so the rig rises cleanly when Pre-Race begins.")]
         [SerializeField] private bool startLoweredOnAwake = true;
 
-        [Header("Local-Space Fallback Heights (Used if Lift clip is missing)")]
-        [SerializeField] private float loweredLocalY = -0.35f;
+        [Header("IN_PROGRESS Drop & Hide")]
+        [Tooltip("Duration in seconds for the start lights to smoothly drop down and disappear when IN_PROGRESS begins.")]
+        [SerializeField, Min(0.1f)] private double dropDurationSeconds = 0.75;
+
+        [Tooltip("Hide all start light meshes/lights once the IN_PROGRESS drop completes.")]
+        [SerializeField] private bool hideMeshesWhenDropped = true;
+
+        [Header("Local-Space Heights (Used for procedural fallback & IN_PROGRESS drop)")]
+        [SerializeField] private float loweredLocalY = -0.70f;
         [SerializeField] private float raisedLocalY = 0.02f;
 
         private PlayableGraph _graph;
@@ -42,12 +52,26 @@ namespace Racing.Playables
         private bool _isProceduralLiftActive;
         private double _proceduralElapsed;
         private double _proceduralDuration;
+
+        private bool _isDropping;
+        private double _dropElapsed;
+        private double _dropDuration;
+        private float _dropStartLocalY;
+        private float _currentEnforcedLocalY;
+        private bool _enforceLocalYInLateUpdate;
+
         private bool _isRaised;
+        private bool _isHidden;
         private Vector3 _initialLocalScale = Vector3.one;
         private bool _capturedInitialScale;
+        private Renderer[] _cachedRenderers;
+        private Light[] _cachedLights;
 
         public bool IsRaised => _isRaised;
+        public bool IsDropping => _isDropping;
+        public bool IsHidden => _isHidden;
         public double LiftDurationSeconds => Math.Max(0.1, liftDurationSeconds);
+        public double DropDurationSeconds => Math.Max(0.1, dropDurationSeconds);
 
         private void Awake()
         {
@@ -64,6 +88,7 @@ namespace Racing.Playables
         private void OnDisable()
         {
             _isProceduralLiftActive = false;
+            _isDropping = false;
             if (_graph.IsValid())
             {
                 _graph.Stop();
@@ -75,21 +100,71 @@ namespace Racing.Playables
             DestroyGraph();
         }
 
-        private void Update()
+        private void LateUpdate()
         {
-            if (!_isProceduralLiftActive) return;
-
-            _proceduralElapsed += Time.deltaTime;
-            float t = _proceduralDuration > 0.0001
-                ? Mathf.Clamp01((float)(_proceduralElapsed / _proceduralDuration))
-                : 1f;
-
-            ApplyProceduralHeight(t);
-
-            if (t >= 1f)
+            // Run in LateUpdate (AFTER Animator, PlayableGraph, and PlayableDirector evaluation)
+            // so no animation layer (e.g., StartLightController Lift Layer) can overwrite the drop transform.
+            if (_isDropping)
             {
-                _isProceduralLiftActive = false;
-                _isRaised = true;
+                _dropElapsed += Time.deltaTime;
+                float t = _dropDuration > 0.0001
+                    ? Mathf.Clamp01((float)(_dropElapsed / _dropDuration))
+                    : 1f;
+
+                ApplyProceduralDropHeight(t);
+
+                if (t >= 1f)
+                {
+                    _isDropping = false;
+                    _isRaised = false;
+                    _currentEnforcedLocalY = loweredLocalY;
+                    _enforceLocalYInLateUpdate = true;
+                    StopConflictingAnimationOutputs();
+
+                    if (hideMeshesWhenDropped)
+                    {
+                        SetMeshesVisible(false);
+                    }
+
+                    Debug.Log("[StartLightLiftController] Start lights dropped & hidden for IN_PROGRESS.");
+                }
+                return;
+            }
+
+            if (_isProceduralLiftActive)
+            {
+                _proceduralElapsed += Time.deltaTime;
+                float liftT = _proceduralDuration > 0.0001
+                    ? Mathf.Clamp01((float)(_proceduralElapsed / _proceduralDuration))
+                    : 1f;
+
+                ApplyProceduralHeight(liftT);
+
+                if (liftT >= 1f)
+                {
+                    _isProceduralLiftActive = false;
+                    _isRaised = true;
+                }
+                return;
+            }
+
+            // Keep lowered & hidden state locked even if an external timeline tries to re-evaluate
+            if (_enforceLocalYInLateUpdate && animatedRigTransform != null)
+            {
+                Vector3 lp = animatedRigTransform.localPosition;
+                if (Mathf.Abs(lp.y - _currentEnforcedLocalY) > 0.0005f)
+                {
+                    lp.x = 0f;
+                    lp.y = _currentEnforcedLocalY;
+                    lp.z = 0f;
+                    animatedRigTransform.localPosition = lp;
+                    RestoreSafeTransformBasis();
+                }
+
+                if (_isHidden && hideMeshesWhenDropped)
+                {
+                    EnforceHiddenRenderers();
+                }
             }
         }
 
@@ -104,6 +179,15 @@ namespace Racing.Playables
             {
                 animatedRigTransform = startLightAnimator != null ? startLightAnimator.transform : transform;
             }
+
+            RefreshVisualCaches();
+        }
+
+        private void RefreshVisualCaches()
+        {
+            Transform visualRoot = animatedRigTransform != null ? animatedRigTransform : transform;
+            _cachedRenderers = visualRoot.GetComponentsInChildren<Renderer>(true);
+            _cachedLights = visualRoot.GetComponentsInChildren<Light>(true);
         }
 
         private void CaptureInitialScale()
@@ -122,10 +206,116 @@ namespace Racing.Playables
             }
         }
 
+        /// <summary>
+        /// Toggles visibility of all StartLight child Renderers and Lights without ever calling
+        /// SetActive(false) on a Fusion NetworkObject root.
+        /// </summary>
+        public void SetMeshesVisible(bool visible)
+        {
+            ResolveReferences();
+            _isHidden = !visible;
+
+            if (_cachedRenderers != null)
+            {
+                for (int i = 0; i < _cachedRenderers.Length; i++)
+                {
+                    if (_cachedRenderers[i] != null)
+                    {
+                        _cachedRenderers[i].enabled = visible;
+                    }
+                }
+            }
+
+            if (_cachedLights != null)
+            {
+                for (int i = 0; i < _cachedLights.Length; i++)
+                {
+                    if (_cachedLights[i] != null)
+                    {
+                        _cachedLights[i].enabled = visible;
+                    }
+                }
+            }
+        }
+
+        private void EnforceHiddenRenderers()
+        {
+            if (_cachedRenderers != null)
+            {
+                for (int i = 0; i < _cachedRenderers.Length; i++)
+                {
+                    if (_cachedRenderers[i] != null && _cachedRenderers[i].enabled)
+                    {
+                        _cachedRenderers[i].enabled = false;
+                    }
+                }
+            }
+
+            if (_cachedLights != null)
+            {
+                for (int i = 0; i < _cachedLights.Length; i++)
+                {
+                    if (_cachedLights[i] != null && _cachedLights[i].enabled)
+                    {
+                        _cachedLights[i].enabled = false;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Stops any conflicting PlayableDirector on ancestor RaceTrackShell or Lift Layer on StartLight
+        /// so nothing can hold the lights up at y=0.02 during/after IN_PROGRESS drop.
+        /// </summary>
+        private void StopConflictingAnimationOutputs()
+        {
+            // Stop any ancestor PlayableDirector (e.g., racelightsTimeline with InfiniteClipPostExtrapolation)
+            var directors = GetComponentsInParent<PlayableDirector>(true);
+            for (int i = 0; i < directors.Length; i++)
+            {
+                if (directors[i] != null && directors[i].state == PlayState.Playing)
+                {
+                    directors[i].Stop();
+                }
+            }
+
+            if (_graph.IsValid())
+            {
+                if (_layerMixer.IsValid())
+                {
+                    _layerMixer.SetInputWeight(1, 0f);
+                }
+                if (_liftClipPlayable.IsValid())
+                {
+                    _liftClipPlayable.SetSpeed(0.0);
+                    _liftClipPlayable.SetTime(0.0);
+                }
+                if (_hasControllerPlayable && _controllerPlayable.IsValid())
+                {
+                    _controllerPlayable.SetTrigger("ResetLift");
+                }
+                _graph.Stop();
+            }
+
+            if (startLightAnimator != null)
+            {
+                startLightAnimator.enabled = false;
+            }
+        }
+
+        private void RestoreAnimatorForActiveUse()
+        {
+            if (startLightAnimator != null && !startLightAnimator.enabled)
+            {
+                startLightAnimator.enabled = true;
+            }
+        }
+
         public void EnsureGraph()
         {
             ResolveReferences();
             CaptureInitialScale();
+            RestoreAnimatorForActiveUse();
 
             if (_graph.IsValid()) return;
             if (startLightAnimator == null || liftClip == null) return;
@@ -173,6 +363,7 @@ namespace Racing.Playables
         private void DestroyGraph()
         {
             _isProceduralLiftActive = false;
+            _isDropping = false;
             _hasControllerPlayable = false;
             if (_graph.IsValid())
             {
@@ -184,22 +375,32 @@ namespace Racing.Playables
         }
 
         /// <summary>
-        /// Resets the start lights rig cleanly to its lowered concealed position for a new race cycle.
+        /// Resets the start lights rig cleanly to its lowered concealed position and restores mesh visibility
+        /// and Animator state so a new race cycle (PRE_RACE) can lift it cleanly.
         /// </summary>
         public void ResetToLowered()
         {
             ResolveReferences();
             CaptureInitialScale();
+            RestoreAnimatorForActiveUse();
             RestoreSafeTransformBasis();
 
             _isProceduralLiftActive = false;
+            _isDropping = false;
+            _enforceLocalYInLateUpdate = false;
             _isRaised = false;
+            SetMeshesVisible(true);
 
             EnsureGraph();
             if (_graph.IsValid() && _liftClipPlayable.IsValid())
             {
+                _layerMixer.SetInputWeight(1, 1f);
                 _liftClipPlayable.SetSpeed(0.0);
                 _liftClipPlayable.SetTime(0.0);
+                if (_hasControllerPlayable && _controllerPlayable.IsValid())
+                {
+                    _controllerPlayable.SetTrigger("ResetLift");
+                }
                 _graph.Play();
                 _graph.Evaluate(0f);
                 RestoreSafeTransformBasis();
@@ -223,7 +424,12 @@ namespace Racing.Playables
         {
             ResolveReferences();
             CaptureInitialScale();
+            RestoreAnimatorForActiveUse();
             RestoreSafeTransformBasis();
+
+            _isDropping = false;
+            _enforceLocalYInLateUpdate = false;
+            SetMeshesVisible(true);
 
             double duration = Math.Max(0.1, durationOverride ?? liftDurationSeconds);
             double elapsed = PlayableTimeMath.ComputeElapsed(liftStartTime, currentClockTime);
@@ -232,6 +438,7 @@ namespace Racing.Playables
             if (_graph.IsValid() && _liftClipPlayable.IsValid() && liftClip != null && liftClip.length > 0.001f)
             {
                 _isProceduralLiftActive = false;
+                _layerMixer.SetInputWeight(1, 1f);
                 double clipLength = liftClip.length;
 
                 if (elapsed >= duration)
@@ -272,6 +479,90 @@ namespace Racing.Playables
         }
 
         /// <summary>
+        /// Smoothly drops the start lights down into the ground over dropDurationSeconds (default 0.75s)
+        /// in LateUpdate and hides all visible meshes once lowered. For late joiners where elapsed >= duration,
+        /// snaps immediately to lowered & hidden.
+        /// </summary>
+        public void PlayOrSeekDropAndHide(
+            double dropStartTime,
+            double currentClockTime,
+            double? durationOverride = null)
+        {
+            ResolveReferences();
+            CaptureInitialScale();
+            RestoreSafeTransformBasis();
+
+            double duration = Math.Max(0.1, durationOverride ?? dropDurationSeconds);
+            double elapsed = PlayableTimeMath.ComputeElapsed(dropStartTime, currentClockTime);
+
+            _isProceduralLiftActive = false;
+
+            if (elapsed >= duration)
+            {
+                SnapLoweredAndHidden();
+                return;
+            }
+
+            // Flash green InProgress lights for the drop, then release Animator/Lift ownership so LateUpdate drives the smooth drop cleanly
+            RestoreAnimatorForActiveUse();
+            EnsureGraph();
+            SetBulbStateTrigger("InProgress");
+            StopConflictingAnimationOutputs();
+
+            SetMeshesVisible(true);
+            _dropStartLocalY = animatedRigTransform != null
+                ? Mathf.Max(loweredLocalY, animatedRigTransform.localPosition.y)
+                : raisedLocalY;
+
+            if (_dropStartLocalY <= loweredLocalY + 0.05f)
+            {
+                _dropStartLocalY = raisedLocalY;
+            }
+
+            _dropDuration = duration;
+            _dropElapsed = elapsed;
+            _isDropping = true;
+            _isRaised = false;
+            _enforceLocalYInLateUpdate = true;
+
+            ApplyProceduralDropHeight(Mathf.Clamp01((float)(elapsed / duration)));
+            Debug.Log($"[StartLightLiftController] Dropping start lights on IN_PROGRESS (elapsed={elapsed:F2}s / {duration:F2}s, startY={_dropStartLocalY:F2} -> {loweredLocalY:F2}).");
+        }
+
+        /// <summary>
+        /// Immediately snaps the start lights to their lowered position and hides all visible meshes.
+        /// Used for late joiners entering an already IN_PROGRESS race.
+        /// </summary>
+        public void SnapLoweredAndHidden()
+        {
+            ResolveReferences();
+            CaptureInitialScale();
+
+            _isProceduralLiftActive = false;
+            _isDropping = false;
+            _isRaised = false;
+            _currentEnforcedLocalY = loweredLocalY;
+            _enforceLocalYInLateUpdate = true;
+
+            StopConflictingAnimationOutputs();
+
+            if (animatedRigTransform != null)
+            {
+                Vector3 lp = animatedRigTransform.localPosition;
+                lp.x = 0f;
+                lp.y = loweredLocalY;
+                lp.z = 0f;
+                animatedRigTransform.localPosition = lp;
+                RestoreSafeTransformBasis();
+            }
+
+            if (hideMeshesWhenDropped)
+            {
+                SetMeshesVisible(false);
+            }
+        }
+
+        /// <summary>
         /// Immediately snaps the start lights rig to its raised resting position.
         /// </summary>
         public void SnapRaised()
@@ -280,7 +571,7 @@ namespace Racing.Playables
         }
 
         /// <summary>
-        /// Applies both physical lift state and light bulb Animator state for a given race phase.
+        /// Applies both physical lift/drop state and light bulb Animator state for a given race phase.
         /// </summary>
         public void ApplyRacePhase(RacePhase phase, double phaseStartTime, double currentClockTime)
         {
@@ -297,23 +588,21 @@ namespace Racing.Playables
                     break;
 
                 case RacePhase.AcceptingContestants:
-                    if (!_isRaised) SnapRaised();
+                    if (!_isRaised || _isHidden) SnapRaised();
                     SetBulbStateTrigger("PreRace");
                     break;
 
                 case RacePhase.Countdown:
-                    if (!_isRaised) SnapRaised();
+                    if (!_isRaised || _isHidden) SnapRaised();
                     SetBulbStateTrigger("Countdown");
                     break;
 
                 case RacePhase.InProgress:
-                    if (!_isRaised) SnapRaised();
-                    SetBulbStateTrigger("InProgress");
+                    PlayOrSeekDropAndHide(phaseStartTime, currentClockTime);
                     break;
 
                 case RacePhase.Finished:
-                    if (!_isRaised) SnapRaised();
-                    SetBulbStateTrigger("Finished");
+                    if (!_isHidden) SnapLoweredAndHidden();
                     break;
             }
         }
@@ -340,7 +629,7 @@ namespace Racing.Playables
                     _graph.Evaluate(0f);
                 }
             }
-            else if (startLightAnimator != null && startLightAnimator.runtimeAnimatorController != null)
+            else if (startLightAnimator != null && startLightAnimator.enabled && startLightAnimator.runtimeAnimatorController != null)
             {
                 if (triggerOrStateName == "IdleOff")
                 {
@@ -357,9 +646,25 @@ namespace Racing.Playables
         {
             if (animatedRigTransform == null) return;
             float smooth = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(normalizedT));
+            float y = Mathf.Lerp(loweredLocalY, raisedLocalY, smooth);
+            _currentEnforcedLocalY = y;
             Vector3 lp = animatedRigTransform.localPosition;
             lp.x = 0f;
-            lp.y = Mathf.Lerp(loweredLocalY, raisedLocalY, smooth);
+            lp.y = y;
+            lp.z = 0f;
+            animatedRigTransform.localPosition = lp;
+            RestoreSafeTransformBasis();
+        }
+
+        private void ApplyProceduralDropHeight(float normalizedT)
+        {
+            if (animatedRigTransform == null) return;
+            float smooth = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(normalizedT));
+            float y = Mathf.Lerp(_dropStartLocalY, loweredLocalY, smooth);
+            _currentEnforcedLocalY = y;
+            Vector3 lp = animatedRigTransform.localPosition;
+            lp.x = 0f;
+            lp.y = y;
             lp.z = 0f;
             animatedRigTransform.localPosition = lp;
             RestoreSafeTransformBasis();

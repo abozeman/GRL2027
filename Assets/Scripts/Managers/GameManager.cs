@@ -1,4 +1,5 @@
 using Assets.GRL.Scripts.Managers;
+using Assets.Scripts.Audio;
 using Assets.Scripts.Cars;
 using Assets.Scripts.Config;
 using cryptokartz.Scripts.Player;
@@ -32,9 +33,18 @@ namespace Assets.Scripts.Managers
         [SerializeField] private NetworkObject _bakedGhostCar;
         [SerializeField] private List<NetworkObject> _bakedSimCars = new List<NetworkObject>();
 
+        [Header("Start-Line Staging (Live & SIM Cars Only; Ghost Car Untouched)")]
+        [Tooltip("Lateral offset to the right of start-line center (0.15 m = 15 cm).")]
+        [SerializeField] private float startLineRightOffsetMeters = 0.15f;
+        [Tooltip("Longitudinal staging offset behind the start line along -forward so crossing triggers Lap 1 cleanly.")]
+        [SerializeField, Min(0f)] private float startLineBehindOffsetMeters = 0.35f;
+
+        private readonly List<NetworkObject> _pendingRightStagingCars = new List<NetworkObject>();
+
         private GameObject _trackPlatform;
         private TrackDefinitionManager _trackDefinitionManager;
         private MasterTelemetrySubscriber _masterTelemetrySubscriber;
+        private ServerAnnouncerMqttSubscriber _announcerMqttSubscriber;
         RaceAnimationController raceAnimationController;
 
         private readonly Dictionary<PlayerRef, NetworkObject> _playerMap = new Dictionary<PlayerRef, NetworkObject>();
@@ -122,6 +132,14 @@ namespace Assets.Scripts.Managers
 
                 }
 
+                // Wire server-only MQTT announcer subscriber (race/{sessionName}/audio/# -> NetworkAnnouncerRelay RPC)
+                if (_announcerMqttSubscriber == null)
+                {
+                    _announcerMqttSubscriber = GetComponent<ServerAnnouncerMqttSubscriber>()
+                        ?? gameObject.AddComponent<ServerAnnouncerMqttSubscriber>();
+                }
+                _announcerMqttSubscriber.InitializeForServerRunner(Runner);
+
             }
             else
             {
@@ -132,6 +150,11 @@ namespace Assets.Scripts.Managers
 
         public void Despawned(NetworkRunner runner, bool hasState)
         {
+            if (_announcerMqttSubscriber != null)
+            {
+                _announcerMqttSubscriber.ShutdownSubscription();
+            }
+
             if (Runner.IsServer && M2MqttUnityClientNetwork.Instance != null)
             {
                 string scopedTopic = $"game/manager/{SessionName}/#";
@@ -157,7 +180,8 @@ namespace Assets.Scripts.Managers
                 Debug.Log($"[GameManager] Topic | Message: {topic} | {msg}");
 
 
-                if (topic.StartsWith($"game/manager/{myRoomName}"))
+                if (string.Equals(topic, $"game/manager/{myRoomName}", StringComparison.OrdinalIgnoreCase)
+                    || topic.StartsWith($"game/manager/{myRoomName}/", StringComparison.OrdinalIgnoreCase))
                 {
                     _eventMessages.Enqueue(new QueuedMessage { Topic = topic, Payload = msg });
                 }
@@ -201,6 +225,36 @@ namespace Assets.Scripts.Managers
                 {
                     DeactivatePooledCar(pooledCar);
                     _carMap.Remove(player);
+                }
+            }
+
+            // If any Live/SIM car activated before TrackDefinitionManager finished loading StartLine coordinates,
+            // re-apply the +0.15m right start-line staging pose as soon as the track data becomes available.
+            if (_pendingRightStagingCars.Count > 0 && TryComputeStartLineRightStagingPose(out Vector3 stagedPos, out Quaternion stagedRot))
+            {
+                for (int i = _pendingRightStagingCars.Count - 1; i >= 0; i--)
+                {
+                    NetworkObject pendingCar = _pendingRightStagingCars[i];
+                    _pendingRightStagingCars.RemoveAt(i);
+                    if (pendingCar == null) continue;
+
+                    var cs = pendingCar.GetComponent<CarState>();
+                    if (cs != null && cs.IsActive)
+                    {
+                        var localizer = pendingCar.GetComponent<SimulatedCarLocalizer>();
+                        if (localizer != null && (localizer.StartLine == null || localizer.StartLine.Length < 2))
+                        {
+                            ExtractTrackBoundaries(out Vector2[] ext, out Vector2[] inn, out Vector2[] sl);
+                            if (ext != null && ext.Length > 0) localizer.OuterBoundary = ext;
+                            if (inn != null && inn.Length > 0) localizer.InnerBoundary = inn;
+                            if (sl != null && sl.Length > 0) localizer.StartLine = sl;
+                        }
+
+                        Vector3 pos = stagedPos;
+                        pos.y = pendingCar.transform.localPosition.y;
+                        cs.ApplyStagingPose(pos, stagedRot, holdUntilInProgress: true);
+                        Debug.Log($"[GameManager] Re-staged '{pendingCar.name}' 15cm right of start-line center once track loaded (localPos={pos:F3}).");
+                    }
                 }
             }
         }
@@ -423,51 +477,94 @@ namespace Assets.Scripts.Managers
                 }
             }
 
-            if (_masterTelemetrySubscriber == null)
+            // Strictly scope MasterTelemetrySubscriber to this Runner / scene (never steal another race's subscriber)
+            _masterTelemetrySubscriber = ResolveTelemetrySubscriber(_trackPlatform);
+        }
+
+        private MasterTelemetrySubscriber ResolveTelemetrySubscriber(GameObject contextObject = null)
+        {
+            if (_masterTelemetrySubscriber != null)
             {
-                GameObject telemetryGo = FindInLoadedScenes("MasterTelemetryProvider");
-                if (telemetryGo != null)
+                if (Runner == null || _masterTelemetrySubscriber.Runner == Runner || _masterTelemetrySubscriber.Runner == null)
                 {
-                    _masterTelemetrySubscriber = telemetryGo.GetComponent<MasterTelemetrySubscriber>();
+                    return _masterTelemetrySubscriber;
                 }
+
+                _masterTelemetrySubscriber = null;
             }
+
+            var preferredScene = (contextObject != null && contextObject.scene.IsValid() && contextObject.scene.isLoaded)
+                ? contextObject.scene
+                : gameObject.scene;
+
+            _masterTelemetrySubscriber = MasterTelemetrySubscriber.FindScoped(Runner, preferredScene);
+            return _masterTelemetrySubscriber;
         }
 
         private GameObject FindInLoadedScenes(string objectName)
         {
-            // 1. Prefer the runner/GameManager's own Unity scene first (important for Multi-Peer)
+            // 1. Prefer an exact NetworkRunner match in this runner's own scene first (critical for concurrent races / Multi-Peer)
             if (gameObject.scene.IsValid() && gameObject.scene.isLoaded)
             {
-                GameObject inOwnScene = FindInScene(gameObject.scene, objectName);
+                GameObject inOwnScene = FindInScene(gameObject.scene, objectName, Runner);
                 if (inOwnScene != null) return inOwnScene;
             }
 
-            // 2. Fallback across all loaded scenes (e.g. Server_Runner in DontDestroyOnLoad + additive GRLGame)
+            // 2. When Runner is known, search other loaded scenes ONLY for objects owned by the same Runner
             int sceneCount = UnityEngine.SceneManagement.SceneManager.sceneCount;
-            for (int s = 0; s < sceneCount; s++)
+            if (Runner != null)
             {
-                var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(s);
-                if (!scene.isLoaded || scene == gameObject.scene) continue;
+                for (int s = 0; s < sceneCount; s++)
+                {
+                    var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(s);
+                    if (!scene.isLoaded || scene == gameObject.scene) continue;
 
-                GameObject found = FindInScene(scene, objectName);
-                if (found != null) return found;
+                    GameObject runnerMatch = FindInScene(scene, objectName, Runner, requireRunnerMatch: true);
+                    if (runnerMatch != null) return runnerMatch;
+                }
             }
+
+            // 3. Final fallback within own scene even if NetworkObject has not spawned yet
+            if (gameObject.scene.IsValid() && gameObject.scene.isLoaded)
+            {
+                return FindInScene(gameObject.scene, objectName, null);
+            }
+
             return null;
         }
 
-        private static GameObject FindInScene(UnityEngine.SceneManagement.Scene scene, string objectName)
+        private static GameObject FindInScene(
+            UnityEngine.SceneManagement.Scene scene,
+            string objectName,
+            NetworkRunner targetRunner,
+            bool requireRunnerMatch = false)
         {
+            GameObject unownedFallback = null;
             foreach (var rootObj in scene.GetRootGameObjects())
             {
-                if (rootObj.name == objectName) return rootObj;
-
                 Transform[] transforms = rootObj.GetComponentsInChildren<Transform>(true);
                 foreach (Transform t in transforms)
                 {
-                    if (t.name == objectName) return t.gameObject;
+                    if (t.name != objectName) continue;
+
+                    if (targetRunner == null)
+                    {
+                        return t.gameObject;
+                    }
+
+                    var netObj = t.GetComponent<NetworkObject>();
+                    if (netObj != null && netObj.Runner == targetRunner)
+                    {
+                        return t.gameObject;
+                    }
+
+                    if (!requireRunnerMatch && (netObj == null || netObj.Runner == null) && unownedFallback == null)
+                    {
+                        unownedFallback = t.gameObject;
+                    }
                 }
             }
-            return null;
+            return unownedFallback;
         }
 
         private TrackDefinitionManager GetTrackDefinitionManager(int level)
@@ -501,7 +598,8 @@ namespace Assets.Scripts.Managers
             }
 
             string assignedVid = string.IsNullOrEmpty(Vid) ? "grlghostracer1" : Vid;
-            ActivatePooledCar(_bakedGhostCar, PlayerRef.None, assignedVid, isSimulated: false);
+            // Ghost Car placement/staging is left completely untouched
+            ActivatePooledCar(_bakedGhostCar, PlayerRef.None, assignedVid, isSimulated: false, applyStartLineRightStaging: false);
             return _bakedGhostCar;
         }
 
@@ -515,7 +613,7 @@ namespace Assets.Scripts.Managers
             }
 
             string assignedVid = string.IsNullOrEmpty(Vid) ? "grlracer1" : Vid;
-            ActivatePooledCar(_bakedLiveCar, PlayerRef.None, assignedVid, isSimulated: false);
+            InitializeCarBeforeSpawn(_bakedLiveCar, assignedVid);
             return _bakedLiveCar;
         }
 
@@ -533,7 +631,7 @@ namespace Assets.Scripts.Managers
                 ? Vid
                 : (player != PlayerRef.None ? $"sim_player_{player.PlayerId}" : availableSimCar.name.ToLower());
 
-            ActivatePooledCar(availableSimCar, player, assignedVid, isSimulated: true);
+            InitializeSimulatedCarBeforeSpawn(availableSimCar, player, assignedVid);
 
             if (player != PlayerRef.None)
             {
@@ -550,6 +648,89 @@ namespace Assets.Scripts.Managers
             }
 
             return availableSimCar;
+        }
+
+        /// <summary>
+        /// Initializes and activates a Live Car staged 15 cm (+0.15 m) to the right of the start-line center.
+        /// </summary>
+        private void InitializeCarBeforeSpawn(NetworkObject liveCarObj, string vid)
+        {
+            ActivatePooledCar(liveCarObj, PlayerRef.None, vid, isSimulated: false, applyStartLineRightStaging: true);
+        }
+
+        /// <summary>
+        /// Initializes and activates a SIM Car staged 15 cm (+0.15 m) to the right of the start-line center.
+        /// </summary>
+        private void InitializeSimulatedCarBeforeSpawn(NetworkObject simCarObj, PlayerRef inputAuthority, string vid)
+        {
+            ActivatePooledCar(simCarObj, inputAuthority, vid, isSimulated: true, applyStartLineRightStaging: true);
+        }
+
+        /// <summary>
+        /// Computes the exact start-line staging pose for Live and SIM cars in RaceTrackShell/BakedVehiclePool local space:
+        ///   - startCenter: midpoint of StartLine segment (or XZ centroid of StartLine quad)
+        ///   - forward: perpendicular track driving direction at the start line (matching StartLightRig alignment)
+        ///   - right: Vector3.Cross(Vector3.up, forward).normalized
+        ///   - stagedLocalPos = startCenter + right * 0.15f - forward * 0.35f
+        ///   - stagedLocalRot = Quaternion.LookRotation(forward, Vector3.up)
+        /// </summary>
+        private bool TryComputeStartLineRightStagingPose(out Vector3 stagedLocalPos, out Quaternion stagedLocalRot)
+        {
+            stagedLocalPos = Vector3.zero;
+            stagedLocalRot = Quaternion.identity;
+
+            ExtractTrackBoundaries(out _, out _, out Vector2[] startLine);
+            if (startLine == null || startLine.Length < 2)
+            {
+                return false;
+            }
+
+            // 1. Midpoint of start-line segment (or XZ centroid if quad with >= 4 points)
+            Vector3 startCenter;
+            if (startLine.Length >= 4)
+            {
+                int count = startLine.Length;
+                // Ignore duplicate closing vertex if loop repeats first point
+                if ((startLine[count - 1] - startLine[0]).sqrMagnitude < 0.000001f)
+                {
+                    count--;
+                }
+                Vector2 sum = Vector2.zero;
+                for (int i = 0; i < count; i++)
+                {
+                    sum += startLine[i];
+                }
+                Vector2 centroid = sum / Mathf.Max(1, count);
+                startCenter = new Vector3(centroid.x, 0f, centroid.y);
+            }
+            else
+            {
+                Vector2 mid = (startLine[0] + startLine[1]) * 0.5f;
+                startCenter = new Vector3(mid.x, 0f, mid.y);
+            }
+
+            // 2. Track forward direction perpendicular to start line (matches GRLTrackVisualsManagerV2.AlignStartLightRigToStartLine)
+            Vector2 p0 = startLine[0];
+            Vector2 p1 = startLine[1];
+            Vector3 lineDir = new Vector3(p1.x - p0.x, 0f, p1.y - p0.y);
+            if (lineDir.sqrMagnitude < 0.000001f)
+            {
+                return false;
+            }
+
+            Vector3 forward = Vector3.Cross(Vector3.up, lineDir.normalized).normalized;
+            if (forward.sqrMagnitude < 0.000001f)
+            {
+                forward = Vector3.forward;
+            }
+
+            // 3. Perpendicular right-hand unit vector in Unity's left-handed XZ plane
+            Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
+
+            // 4. +0.15 m (15 cm) to the right of start-line center, and -0.35 m behind start line along -forward
+            stagedLocalPos = startCenter + (right * startLineRightOffsetMeters) - (forward * startLineBehindOffsetMeters);
+            stagedLocalRot = Quaternion.LookRotation(forward, Vector3.up);
+            return true;
         }
 
         private NetworkObject GetFirstInactiveSimCar()
@@ -571,13 +752,44 @@ namespace Assets.Scripts.Managers
             return null;
         }
 
-        private void ActivatePooledCar(NetworkObject carObj, PlayerRef inputAuthority, string vid, bool isSimulated)
+        private void ActivatePooledCar(
+            NetworkObject carObj,
+            PlayerRef inputAuthority,
+            string vid,
+            bool isSimulated,
+            bool applyStartLineRightStaging = false)
         {
             if (carObj == null) return;
 
-            // Reset local transform inside BakedVehiclePool without reparenting or destroying
-            carObj.transform.localPosition = Vector3.zero;
-            carObj.transform.localRotation = Quaternion.identity;
+            Vector3? stagedLocalPos = null;
+            Quaternion? stagedLocalRot = null;
+
+            if (applyStartLineRightStaging)
+            {
+                if (TryComputeStartLineRightStagingPose(out Vector3 computedPos, out Quaternion computedRot))
+                {
+                    computedPos.y = carObj.transform.localPosition.y;
+                    stagedLocalPos = computedPos;
+                    stagedLocalRot = computedRot;
+                    _pendingRightStagingCars.Remove(carObj);
+                }
+                else
+                {
+                    // TrackDefinitionManager may still be loading StartLine coordinates; queue re-staging once loaded
+                    if (!_pendingRightStagingCars.Contains(carObj))
+                    {
+                        _pendingRightStagingCars.Add(carObj);
+                    }
+                    carObj.transform.localPosition = Vector3.zero;
+                    carObj.transform.localRotation = Quaternion.identity;
+                }
+            }
+            else
+            {
+                // Ghost Car (or non-staged car): keep existing reset behavior untouched
+                carObj.transform.localPosition = Vector3.zero;
+                carObj.transform.localRotation = Quaternion.identity;
+            }
 
             if (inputAuthority != PlayerRef.None)
             {
@@ -611,12 +823,32 @@ namespace Assets.Scripts.Managers
                     isSimulated: isSimulated,
                     outerBoundary: outerBoundary,
                     innerBoundary: innerBoundary,
-                    startLine: startLine
+                    startLine: startLine,
+                    stagedLocalPosition: stagedLocalPos,
+                    stagedLocalRotation: stagedLocalRot,
+                    holdAtStagingUntilInProgress: applyStartLineRightStaging
                 );
             }
             else
             {
                 Debug.LogWarning($"[GameManager] CarState component missing on '{carObj.name}'; falling back to direct setup.");
+                if (stagedLocalPos.HasValue && stagedLocalRot.HasValue)
+                {
+                    carObj.transform.localPosition = stagedLocalPos.Value;
+                    carObj.transform.localRotation = stagedLocalRot.Value;
+                    var nt = carObj.GetComponent<NetworkTransform>();
+                    if (nt != null && carObj.IsValid)
+                    {
+                        Vector3 worldPos = carObj.transform.parent != null
+                            ? carObj.transform.parent.TransformPoint(stagedLocalPos.Value)
+                            : stagedLocalPos.Value;
+                        Quaternion worldRot = carObj.transform.parent != null
+                            ? carObj.transform.parent.rotation * stagedLocalRot.Value
+                            : stagedLocalRot.Value;
+                        nt.Teleport(worldPos, worldRot);
+                    }
+                }
+
                 if (objCarDataNetwork != null)
                 {
                     objCarDataNetwork.LevelId = TrackLevelId;
@@ -627,18 +859,33 @@ namespace Assets.Scripts.Managers
                 if (inputManager != null) inputManager.IsSimulated = isSimulated;
             }
 
-            // Guarantee telemetry registration with the scene's MasterTelemetrySubscriber (idempotent)
-            if (_masterTelemetrySubscriber != null && !string.IsNullOrEmpty(vid))
+            // Guarantee telemetry registration with this runner/scene's MasterTelemetrySubscriber (idempotent)
+            if (!string.IsNullOrEmpty(vid))
             {
-                _masterTelemetrySubscriber.AddCar(vid, carObj.gameObject);
+                var subscriber = ResolveTelemetrySubscriber(carObj.gameObject);
+                if (subscriber != null)
+                {
+                    subscriber.AddCar(vid, carObj.gameObject);
+                }
+                else
+                {
+                    string sessionName = (Runner != null && Runner.SessionInfo != null && Runner.SessionInfo.IsValid)
+                        ? Runner.SessionInfo.Name
+                        : (!string.IsNullOrEmpty(SessionName) ? SessionName : "(unknown)");
+                    Debug.LogError($"[GameManager] No matching MasterTelemetrySubscriber found for car '{carObj.name}' (vid='{vid}', session='{sessionName}', scene='{carObj.gameObject.scene.name}'). Telemetry registration skipped.");
+                }
             }
 
-            Debug.Log($"[GameManager] Activated pooled vehicle '{carObj.name}' (vid={vid}, sim={isSimulated}, inputAuth={inputAuthority}).");
+            string stageInfo = stagedLocalPos.HasValue
+                ? $"stagedLocalPos={stagedLocalPos.Value:F3} (+{startLineRightOffsetMeters:F2}m right, -{startLineBehindOffsetMeters:F2}m behind)"
+                : (applyStartLineRightStaging ? "stagingPendingTrackLoad" : "ghostUntouched");
+            Debug.Log($"[GameManager] Activated pooled vehicle '{carObj.name}' (vid={vid}, sim={isSimulated}, inputAuth={inputAuthority}, {stageInfo}).");
         }
 
         public void DeactivatePooledCar(NetworkObject carObj)
         {
             if (carObj == null) return;
+            _pendingRightStagingCars.Remove(carObj);
 
             if (carObj.InputAuthority != PlayerRef.None)
             {
@@ -653,9 +900,10 @@ namespace Assets.Scripts.Managers
             else
             {
                 var carData = carObj.GetComponent<CarDataNetwork>();
-                if (carData != null && _masterTelemetrySubscriber != null)
+                var subscriber = ResolveTelemetrySubscriber(carObj.gameObject);
+                if (carData != null && subscriber != null)
                 {
-                    _masterTelemetrySubscriber.RemoveCar(carData.Vid);
+                    subscriber.RemoveCar(carData.Vid);
                 }
 
                 carObj.transform.localPosition = Vector3.zero;

@@ -119,6 +119,13 @@ public class LocalXRPersistence : MonoBehaviour
         }
         else if (scene.name == "GRLLobby")
         {
+            var framer = GetComponent<TrackCameraFramer>();
+            if (framer != null)
+            {
+                framer.StopCarFollow();
+                framer.CancelCameraTransition();
+            }
+
             transform.position = _initialRootPosition;
             transform.rotation = _initialRootRotation;
             SetPreviewsVisible(true);

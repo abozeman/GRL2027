@@ -73,6 +73,7 @@ namespace Assets.Scripts.Playables
         [SerializeField] private string drawAmountProperty = "_Draw_Amount";
         [SerializeField] private float defaultDrawDuration = 3.0f;
         [SerializeField] private bool useMaterialInstance = true;
+        [SerializeField] private TrackDrawMachineAudioController machineAudioController;
 
         private PlayableGraph _graph;
         private ScriptPlayable<TrackDrawScrubBehaviour> _scrubPlayable;
@@ -132,6 +133,11 @@ namespace Assets.Scripts.Playables
             {
                 _graph.Stop();
                 _behaviour.ApplyValue(1f);
+                ResolveMachineAudioController();
+                if (machineAudioController != null)
+                {
+                    machineAudioController.StopAndReset();
+                }
                 return;
             }
 
@@ -140,6 +146,12 @@ namespace Assets.Scripts.Playables
             _scrubPlayable.SetTime(elapsed);
             _graph.Play();
             _graph.Evaluate(0f);
+
+            ResolveMachineAudioController();
+            if (machineAudioController != null)
+            {
+                machineAudioController.PlayOrSeekDrawAudio(elapsed, duration);
+            }
         }
 
         /// <summary>
@@ -147,6 +159,12 @@ namespace Assets.Scripts.Playables
         /// </summary>
         public void SetDrawAmountImmediate(float amount)
         {
+            ResolveMachineAudioController();
+            if (machineAudioController != null && (amount <= 0.001f || amount >= 0.999f))
+            {
+                machineAudioController.StopAndReset();
+            }
+
             if (_targetRenderers == null || _targetRenderers.Length == 0)
                 return;
 
@@ -176,6 +194,14 @@ namespace Assets.Scripts.Playables
             _behaviour = _scrubPlayable.GetBehaviour();
 
             output.SetSourcePlayable(_scrubPlayable);
+        }
+
+        private void ResolveMachineAudioController()
+        {
+            if (machineAudioController == null)
+            {
+                machineAudioController = GetComponentInChildren<TrackDrawMachineAudioController>(true);
+            }
         }
 
         private void OnDestroy()

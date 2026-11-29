@@ -41,7 +41,10 @@ namespace Assets.Scripts.Managers
         [SerializeField] private Transform startLightRig;
         [SerializeField] private StartLightLiftController startLightLiftController;
         [SerializeField] private Vector3 startLightLocalOffset = Vector3.zero;
+        [SerializeField] private double postDrawCameraMoveDurationSeconds = 2.0;
+        [SerializeField] private double startLightLiftDelayAfterCameraMoveSeconds = 0.25;
         [SerializeField] private double startLightLiftDurationSeconds = 3.0;
+        private Coroutine _standalonePostDrawCoroutine;
 
         public override void Spawned()
         {
@@ -318,7 +321,8 @@ namespace Assets.Scripts.Managers
                 return;
             }
 
-            // Standalone fallback when no DynamicRaceGraphManager is in the scene
+            // Standalone fallback when no DynamicRaceGraphManager is in the scene:
+            // Step 1: Track Draw -> Step 2: Camera move to track center -> Step 3: Lift ~2x Start Lights
             double drawStartTime = Time.timeAsDouble;
             double currentTime = Time.timeAsDouble;
 
@@ -328,14 +332,80 @@ namespace Assets.Scripts.Managers
                 durationOverride: trackDrawDurationSeconds
             );
 
+            if (_standalonePostDrawCoroutine != null)
+            {
+                StopCoroutine(_standalonePostDrawCoroutine);
+            }
+            _standalonePostDrawCoroutine = StartCoroutine(StandalonePostDrawCameraAndLightsCoroutine());
+        }
+
+        private IEnumerator StandalonePostDrawCameraAndLightsCoroutine()
+        {
             if (startLightLiftController != null)
             {
+                startLightLiftController.ResetToLowered();
+            }
+
+            if (trackDrawDurationSeconds > 0.01)
+            {
+                yield return new WaitForSeconds((float)trackDrawDurationSeconds);
+            }
+
+            float camDuration = (float)System.Math.Max(0.1, postDrawCameraMoveDurationSeconds);
+            if (!Application.isBatchMode)
+            {
+                var framer = FindAnyObjectByType<TrackCameraFramer>(FindObjectsInactive.Include);
+                if (framer != null)
+                {
+                    framer.MoveToTrackCenterFramingStartLineAndLights(
+                        trackRoot: transform,
+                        startLightRig: startLightRig,
+                        startLineRenderer: m_startLineRenderer,
+                        outerBoundaryRenderer: m_exteriorLineRenderer,
+                        durationSeconds: camDuration,
+                        snapImmediate: false);
+                }
+                else if (Camera.main != null)
+                {
+                    TrackCameraFramer.ComputeTrackCenterFramingPose(
+                        trackRoot: transform,
+                        startLightRig: startLightRig,
+                        startLineRenderer: m_startLineRenderer,
+                        outerBoundaryRenderer: m_exteriorLineRenderer,
+                        camHeightLocal: 0.72f,
+                        lookHeightLocal: 0.24f,
+                        minDistLocal: 0.95f,
+                        maxDistLocal: 2.20f,
+                        out Vector3 targetCamWorldPos,
+                        out Vector3 lookTargetWorldPos);
+
+                    StartCoroutine(TrackCameraFramer.TransitionFramingCoroutine(
+                        Camera.main,
+                        Camera.main.transform.root,
+                        targetCamWorldPos,
+                        lookTargetWorldPos,
+                        camDuration));
+                }
+            }
+
+            float waitForLights = camDuration + (float)System.Math.Max(0.0, startLightLiftDelayAfterCameraMoveSeconds);
+            if (waitForLights > 0.01f)
+            {
+                yield return new WaitForSeconds(waitForLights);
+            }
+
+            if (startLightLiftController != null)
+            {
+                double liftNow = Time.timeAsDouble;
                 startLightLiftController.PlayOrSeekLift(
-                    liftStartTime: drawStartTime,
-                    currentClockTime: currentTime,
+                    liftStartTime: liftNow,
+                    currentClockTime: liftNow,
                     durationOverride: startLightLiftDurationSeconds
                 );
+                startLightLiftController.SetBulbStateTrigger("PreRace");
             }
+
+            _standalonePostDrawCoroutine = null;
         }
     }
 }
