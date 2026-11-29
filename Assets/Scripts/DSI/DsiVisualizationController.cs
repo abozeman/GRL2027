@@ -87,8 +87,19 @@ namespace Racing.DSI
         public IReadOnlyList<DsiRacerRowView> PooledRows => _pooledRows;
         public TMP_Text StatusSummaryText => statusSummaryText;
 
+        private bool IsHeadlessBatchMode()
+        {
+            return Application.isPlaying && Application.isBatchMode;
+        }
+
         private void Awake()
         {
+            if (IsHeadlessBatchMode())
+            {
+                if (targetCanvas != null) targetCanvas.enabled = false;
+                return;
+            }
+
             if (racerRowTemplate != null && racerRowTemplate.gameObject.activeSelf)
             {
                 racerRowTemplate.gameObject.SetActive(false);
@@ -97,6 +108,12 @@ namespace Racing.DSI
 
         private void OnEnable()
         {
+            if (IsHeadlessBatchMode())
+            {
+                if (targetCanvas != null) targetCanvas.enabled = false;
+                return;
+            }
+
             ResolveAndSubscribeTracker();
             RefreshView();
         }
@@ -145,6 +162,12 @@ namespace Racing.DSI
         [ContextMenu("DSI UI / Refresh View")]
         public void RefreshView()
         {
+            if (IsHeadlessBatchMode())
+            {
+                if (targetCanvas != null) targetCanvas.enabled = false;
+                return;
+            }
+
             if (racerRowTemplate != null && racerRowTemplate.gameObject.activeSelf)
             {
                 racerRowTemplate.gameObject.SetActive(false);
