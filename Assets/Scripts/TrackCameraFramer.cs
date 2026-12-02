@@ -113,6 +113,7 @@ public class TrackCameraFramer : MonoBehaviour
     private void LateUpdate()
     {
         if (!_followState.IsActive) return;
+        if (GRL.BroadcastCamera.NascarBroadcastDirector.IsControllingCamera) return;
 
         Camera activeCam = ResolveActiveCamera(transform);
         if (activeCam == null) return;
@@ -277,6 +278,8 @@ public class TrackCameraFramer : MonoBehaviour
     /// </summary>
     public void StartCarFollow(Transform trackRoot, bool snapImmediate = false)
     {
+        if (GRL.BroadcastCamera.NascarBroadcastDirector.IsControllingCamera) return;
+
         if (trackRoot != null)
         {
             trackTarget = trackRoot;

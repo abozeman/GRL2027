@@ -142,6 +142,7 @@ namespace Racing.Playables
         protected virtual void LateUpdate()
         {
             if (!_fallbackFollowState.IsActive) return;
+            if (GRL.BroadcastCamera.NascarBroadcastDirector.IsControllingCamera) return;
 
             Camera mainCam = TrackCameraFramer.ResolveActiveCamera();
             if (mainCam == null) return;
@@ -647,6 +648,7 @@ namespace Racing.Playables
         public void StartInProgressCarFollowCamera(bool snapImmediate = false)
         {
             if (Application.isBatchMode) return;
+            if (GRL.BroadcastCamera.NascarBroadcastDirector.IsControllingCamera) return;
 
             ResolveControllers();
             CancelFallbackCameraMove();

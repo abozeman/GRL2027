@@ -17,6 +17,8 @@ public class DynamicCameraFollow : MonoBehaviour
 
     void LateUpdate()
     {
+        if (GRL.BroadcastCamera.NascarBroadcastDirector.IsControllingCamera) return;
+
         if (targetVehicle != null)
         {
             // Smoothly glide to the target position
