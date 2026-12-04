@@ -480,6 +480,10 @@ MonoBehaviour:
     RawValue: 0
   _IsDrivingLocked:
     RawValue: 0
+  _IsAIControlled:
+    RawValue: 0
+  _MotionLocked:
+    RawValue: 0
   MoveSpeed: 15
   TurnSpeed: 60
 --- !u!114 &4605484334575801406

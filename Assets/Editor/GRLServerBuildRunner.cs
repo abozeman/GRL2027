@@ -110,11 +110,14 @@ namespace GRL.EditorTools
             }
             finally
             {
-                // 3. Always switch back to GRLClientProfile so the Editor is never left on the server profile
-                if (clientProfile != null)
+                // 3. Always switch back to GRLClientProfile so the Editor is never left on the server profile.
+                // Re-load the asset because BuildPipeline.BuildPlayer triggers UnloadUnusedAssets(), which can
+                // unload the previously cached BuildProfile reference.
+                BuildProfile restoredProfileAsset = LoadBuildProfile("GRLClientProfile", ClientProfilePath) ?? clientProfile;
+                if (restoredProfileAsset != null)
                 {
-                    Debug.Log($"[GRLServerBuildRunner] Restoring active Build Profile -> '{clientProfile.name}'...");
-                    BuildProfile.SetActiveBuildProfile(clientProfile);
+                    Debug.Log($"[GRLServerBuildRunner] Restoring active Build Profile -> '{restoredProfileAsset.name}'...");
+                    BuildProfile.SetActiveBuildProfile(restoredProfileAsset);
 
                     BuildProfile restored = BuildProfile.GetActiveBuildProfile();
                     string restoredName = restored != null ? restored.name : "(none)";
@@ -122,11 +125,36 @@ namespace GRL.EditorTools
                         $"[GRLServerBuildRunner] Confirmed active Build Profile restored to '{restoredName}' " +
                         $"(Target: {EditorUserBuildSettings.activeBuildTarget}).");
                 }
+                else
+                {
+                    Debug.LogError("[GRLServerBuildRunner] Failed to re-load 'GRLClientProfile' in finally block!");
+                }
             }
 
             if (Application.isBatchMode)
             {
                 EditorApplication.Exit(buildSucceeded ? 0 : 1);
+            }
+        }
+
+        public static void RestoreClientProfile()
+        {
+            BuildProfile clientProfile = LoadBuildProfile("GRLClientProfile", ClientProfilePath);
+            if (clientProfile == null)
+            {
+                Debug.LogError($"[GRLServerBuildRunner] Could not locate Build Profile 'GRLClientProfile' at '{ClientProfilePath}'.");
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                return;
+            }
+
+            BuildProfile.SetActiveBuildProfile(clientProfile);
+            BuildProfile activeNow = BuildProfile.GetActiveBuildProfile();
+            string activeName = activeNow != null ? activeNow.name : "(none)";
+            Debug.Log($"[GRLServerBuildRunner] Confirmed active Build Profile restored to '{activeName}' (Target: {EditorUserBuildSettings.activeBuildTarget}).");
+
+            if (Application.isBatchMode)
+            {
+                EditorApplication.Exit(string.Equals(activeName, "GRLClientProfile", StringComparison.OrdinalIgnoreCase) ? 0 : 1);
             }
         }
 

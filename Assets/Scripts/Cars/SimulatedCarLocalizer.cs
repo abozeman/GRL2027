@@ -76,6 +76,11 @@ namespace Assets.Scripts.Cars
         {
             RaceId = string.IsNullOrWhiteSpace(raceId) ? string.Empty : raceId.Trim().ToLowerInvariant();
             Vid = string.IsNullOrWhiteSpace(vid) ? string.Empty : vid.Trim();
+            ResetLapState();
+        }
+
+        public void ResetLapState()
+        {
             _lapCount = 0;
             _lastLapCrossTime = -999.0;
             SyncPositionToTransform();
@@ -94,7 +99,7 @@ namespace Assets.Scripts.Cars
             if (_carState == null) _carState = GetComponent<CarState>();
             if (_carData == null) _carData = GetComponent<CarDataNetwork>();
 
-            if (_inputManager == null || !_inputManager.IsSimulated || _inputManager.IsDrivingLocked) return;
+            if (_inputManager == null || !_inputManager.IsSimulated || _inputManager.MotionLocked || _inputManager.IsDrivingLocked) return;
             if (_carState != null && (!_carState.IsActive || _carState.IsHoldingAtStartLine)) return;
 
             string sessionName = ResolveSessionName();

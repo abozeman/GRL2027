@@ -313,6 +313,31 @@ namespace Assets.Scripts.Cars
             }
         }
 
+        public void SyncStagedPoseFromGridReset(Vector3 localPos, Quaternion localRot)
+        {
+            if (Object != null && Object.IsValid && !HasStateAuthority) return;
+
+            _stagedLocalPosition = localPos;
+            _stagedLocalRotation = localRot;
+            // CarInputManagerLive.MotionLocked now owns grid pinning between turns
+            _hasStagingPose = false;
+            if (Object != null && Object.IsValid && HasStateAuthority)
+            {
+                IsHoldingAtStartLine = false;
+            }
+        }
+
+        public void ReleaseStartLineHold()
+        {
+            if (Object != null && Object.IsValid && !HasStateAuthority) return;
+
+            _hasStagingPose = false;
+            if (Object != null && Object.IsValid && HasStateAuthority)
+            {
+                IsHoldingAtStartLine = false;
+            }
+        }
+
         private void ApplyLocalPoseAndSyncNetworkTransform(Vector3 localPos, Quaternion localRot)
         {
             transform.localPosition = localPos;
@@ -395,7 +420,7 @@ namespace Assets.Scripts.Cars
             if (inputManager != null)
             {
                 inputManager.IsSimulated = false;
-                inputManager.UnlockDrivingForRun();
+                inputManager.ResetTurnControlState();
             }
 
             var telemetryPublisher = GetComponent<SimulatedCarTelemetryPublisher>();

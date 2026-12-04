@@ -1,7 +1,8 @@
 ﻿using Fusion;
 using UnityEngine;
 using System;
-using System.Text;
+using Google.Protobuf;
+using Grl;
 #if !UNITY_WEBGL || UNITY_EDITOR
 using M2MqttUnity;
 #endif
@@ -9,9 +10,9 @@ using M2MqttUnity;
 namespace Assets.Scripts.Cars
 {
     /// <summary>
-    /// Server-only (Runner.IsServer) 30 Hz outbound MQTT telemetry publisher for active Simulation Cars (SimCar).
-    /// Publishes pose, linear XZ velocity, steering, and throttle with type = 1 and the SimCar's non-ghost VID
-    /// to car/telemetry/vr/{sessionName}/{vid} so the Hub Node's Telemetry Recorder and DSI Evaluator receive it.
+    /// Server-only (Runner.IsServer) 30 Hz outbound MQTT Protobuf telemetry publisher for active Simulation Cars (SimCar).
+    /// Publishes pose and real planar XZ velocity (VelX, VelZ) with Type = 1 and the SimCar's non-ghost VID
+    /// to car/telemetry/vr/{RoomName}/{Vid} so the RL inference worker, Telemetry Recorder, and DSI Evaluator receive it.
     ///
     /// Strictly never runs on clients (!Runner.IsServer) and strictly ignores Ghost Cars (type == 2 or
     /// vid starting with "ghost" / containing "echoghost" case-insensitively) and inactive pooled cars.
@@ -20,7 +21,7 @@ namespace Assets.Scripts.Cars
     {
         [SerializeField] private CarInputManagerLive _inputManager;
 
-        // Dynamically assigned on activation from Runner.SessionInfo.Name and CarDataNetwork.Vid
+        // Dynamically assigned on activation from Runner.SessionInfo.Name.ToLower() and CarDataNetwork.Vid
         public string RoomName = string.Empty;
         public string Vid = string.Empty;
 
@@ -32,50 +33,26 @@ namespace Assets.Scripts.Cars
         private CarDataNetwork _carData;
         private Vector3 _prevLocalPos;
         private bool _hasPrevPos;
-
-        [Serializable]
-        private struct JsonTelemetryPayload
-        {
-            public int type;          // 1 = Simulation Car (SimCar); Ghost = 2 (never published here)
-            public string vid;
-            public string room_name;
-            public float posX;
-            public float posY;
-            public float posZ;
-            public float velX;
-            public float velZ;
-            public float rotW;
-            public float rotX;
-            public float rotY;
-            public float rotZ;
-            public float steering;
-            public float steeringAngle;
-            public float throttle;
-            public double timestamp;
-            public double Timestamp;
-        }
+        private float _lastTickVelX;
+        private float _lastTickVelZ;
 
         public override void Spawned()
         {
             if (_inputManager == null) _inputManager = GetComponent<CarInputManagerLive>();
             _carState = GetComponent<CarState>();
             _carData = GetComponent<CarDataNetwork>();
-            _prevLocalPos = transform.localPosition;
-            _hasPrevPos = true;
-            _timeSinceLastPublish = 0f;
+            ResetVelocityTracking();
         }
 
         /// <summary>
         /// Server-side activation hook invoked by CarState.ConfigureAndActivate(...) so outbound telemetry
-        /// always targets the active sessionName and non-ghost SimCar VID.
+        /// always targets the active lowercase sessionName and non-ghost SimCar VID.
         /// </summary>
         public void ConfigureForActivation(string sessionName, string vid, bool isSimulated)
         {
             RoomName = string.IsNullOrWhiteSpace(sessionName) ? string.Empty : sessionName.Trim().ToLowerInvariant();
             Vid = string.IsNullOrWhiteSpace(vid) ? string.Empty : vid.Trim();
-            _prevLocalPos = transform.localPosition;
-            _hasPrevPos = true;
-            _timeSinceLastPublish = 0f;
+            ResetVelocityTracking();
 
             if (!isSimulated || CarState.IsGhostVehicle(Vid, vehicleType: 1, objectName: name))
             {
@@ -88,6 +65,21 @@ namespace Assets.Scripts.Cars
             Vid = string.Empty;
             _timeSinceLastPublish = 0f;
             _hasPrevPos = false;
+            _lastTickVelX = 0f;
+            _lastTickVelZ = 0f;
+        }
+
+        /// <summary>
+        /// Resets frame-delta velocity tracking after a grid snap/teleport so no velocity spike is published,
+        /// while priming _timeSinceLastPublish so an active SimCar immediately emits its first 30 Hz pose frame.
+        /// </summary>
+        public void ResetVelocityTracking()
+        {
+            _prevLocalPos = transform.localPosition;
+            _hasPrevPos = true;
+            _lastTickVelX = 0f;
+            _lastTickVelZ = 0f;
+            _timeSinceLastPublish = PublishRate > 0.005f ? PublishRate : (1f / 30f);
         }
 
         public override void FixedUpdateNetwork()
@@ -100,7 +92,36 @@ namespace Assets.Scripts.Cars
             if (_carData == null) _carData = GetComponent<CarDataNetwork>();
 
             if (_inputManager == null || !_inputManager.IsSimulated) return;
-            if (_carState != null && !_carState.IsActive) return;
+            if (_carState != null && !_carState.IsActive)
+            {
+                _hasPrevPos = false;
+                return;
+            }
+
+            // Track per-tick planar velocity fallback from transform delta
+            Vector3 currentLocalPos = transform.localPosition;
+            float dt = Runner.DeltaTime;
+            if (_hasPrevPos && dt > 0.0001f)
+            {
+                Vector3 delta = currentLocalPos - _prevLocalPos;
+                if (delta.sqrMagnitude < 4.0f)
+                {
+                    _lastTickVelX = delta.x / dt;
+                    _lastTickVelZ = delta.z / dt;
+                }
+                else
+                {
+                    _lastTickVelX = 0f;
+                    _lastTickVelZ = 0f;
+                }
+            }
+            else
+            {
+                _lastTickVelX = 0f;
+                _lastTickVelZ = 0f;
+            }
+            _prevLocalPos = currentLocalPos;
+            _hasPrevPos = true;
 
             string resolvedSession = ResolveSessionName();
             string resolvedVid = ResolveVid();
@@ -109,17 +130,17 @@ namespace Assets.Scripts.Cars
             if (string.IsNullOrEmpty(resolvedSession) || string.IsNullOrEmpty(resolvedVid)) return;
             if (CarState.IsGhostVehicle(resolvedVid, vehicleType: 1, objectName: name)) return;
 
-            _timeSinceLastPublish += Runner.DeltaTime;
+            _timeSinceLastPublish += dt;
             float interval = PublishRate > 0.005f ? PublishRate : (1f / 30f);
 
             if (_timeSinceLastPublish >= interval)
             {
-                PublishTelemetry(resolvedSession, resolvedVid, _timeSinceLastPublish);
+                PublishTelemetry(resolvedSession, resolvedVid);
                 _timeSinceLastPublish = 0f;
             }
         }
 
-        private void PublishTelemetry(string sessionName, string vid, float elapsedSeconds)
+        private void PublishTelemetry(string sessionName, string vid)
         {
 #if !UNITY_WEBGL || UNITY_EDITOR
             var mqtt = M2MqttUnityClientNetwork.Instance;
@@ -131,49 +152,40 @@ namespace Assets.Scripts.Cars
             float velX = 0f;
             float velZ = 0f;
             bool isLockedOrHolding = (_carState != null && _carState.IsHoldingAtStartLine)
-                || (_inputManager != null && _inputManager.IsDrivingLocked);
+                || (_inputManager != null && (_inputManager.MotionLocked || _inputManager.IsDrivingLocked));
 
-            if (!isLockedOrHolding && _hasPrevPos && elapsedSeconds > 0.0001f)
+            if (!isLockedOrHolding)
             {
-                Vector3 delta = localPos - _prevLocalPos;
-                // Guard against teleport/reset velocity spikes
-                if (delta.sqrMagnitude < 4.0f)
+                if (_inputManager != null && _inputManager.HasPlanarVelocity)
                 {
-                    velX = delta.x / elapsedSeconds;
-                    velZ = delta.z / elapsedSeconds;
+                    velX = _inputManager.CurrentVelX;
+                    velZ = _inputManager.CurrentVelZ;
+                }
+                else
+                {
+                    velX = _lastTickVelX;
+                    velZ = _lastTickVelZ;
                 }
             }
 
-            _prevLocalPos = localPos;
-            _hasPrevPos = true;
-
-            float steering = (!isLockedOrHolding && _inputManager != null) ? _inputManager.CurrentSteeringInput : 0f;
-            float throttle = (!isLockedOrHolding && _inputManager != null) ? _inputManager.CurrentThrottleInput : 0f;
             double nowUnix = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
 
-            JsonTelemetryPayload payload = new JsonTelemetryPayload
+            Telemetry pbPacket = new Telemetry
             {
-                type = 1,
-                vid = vid,
-                room_name = sessionName,
-                posX = localPos.x,
-                posY = localPos.y,
-                posZ = localPos.z,
-                velX = velX,
-                velZ = velZ,
-                rotW = localRot.w,
-                rotX = localRot.x,
-                rotY = localRot.y,
-                rotZ = localRot.z,
-                steering = steering,
-                steeringAngle = steering,
-                throttle = throttle,
-                timestamp = nowUnix,
+                Type = 1,
+                Vid = vid,
+                PosX = localPos.x,
+                PosZ = localPos.z,
+                VelX = velX,
+                VelZ = velZ,
+                RotW = localRot.w,
+                RotX = localRot.x,
+                RotY = localRot.y,
+                RotZ = localRot.z,
                 Timestamp = nowUnix
             };
 
-            string jsonString = JsonUtility.ToJson(payload);
-            byte[] rawBytes = Encoding.UTF8.GetBytes(jsonString);
+            byte[] rawBytes = pbPacket.ToByteArray();
             string topic = $"car/telemetry/vr/{sessionName}/{vid}";
             mqtt.client.Publish(topic, rawBytes);
 #endif
@@ -195,6 +207,14 @@ namespace Assets.Scripts.Cars
             if (_carData != null && !string.IsNullOrWhiteSpace(_carData.Vid))
             {
                 Vid = _carData.Vid.Trim();
+            }
+
+            if (string.IsNullOrWhiteSpace(Vid)
+                && _inputManager != null
+                && _inputManager.IsSimulated
+                && !CarState.IsGhostVehicle(string.Empty, vehicleType: 1, objectName: name))
+            {
+                Vid = "sim_car_01";
             }
 
             return string.IsNullOrWhiteSpace(Vid) ? string.Empty : Vid.Trim();
